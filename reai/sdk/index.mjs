@@ -22,7 +22,14 @@ export {
   finalizeResponse,
   handleCanonicalRedirect,
   handleWorkersDevRobots,
+  withHsts,
 } from "./worker/security.mjs";
+export {
+  normalizePathPrefix,
+  selectDestination,
+  selectMarket,
+  stripPathPrefix,
+} from "./worker/markets.mjs";
 export { buildSitemapXml, escapeHtml, escapeJsonLd, html, rawHtml } from "./worker/html.mjs";
 export {
   buildBreadcrumbJsonLd,

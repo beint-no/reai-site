@@ -83,6 +83,28 @@ export function handleWorkersDevRobots(request) {
 }
 
 /**
+ * Add Strict-Transport-Security to an HTTPS response when not already present.
+ * Leaves non-HTTPS responses and responses that already set HSTS untouched.
+ * @param {Response} response
+ * @param {URL | string} urlOrString
+ * @param {string} [hsts="max-age=31536000"]
+ * @returns {Response}
+ */
+export function withHsts(response, urlOrString, hsts = "max-age=31536000") {
+  const url = urlOrString instanceof URL ? urlOrString : new URL(urlOrString);
+  if (url.protocol !== "https:" || response.headers.has("Strict-Transport-Security")) {
+    return response;
+  }
+  const headers = new Headers(response.headers);
+  headers.set("Strict-Transport-Security", hsts);
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
+/**
  * Wrap any Response (including env.ASSETS.fetch responses or custom HTML/redirect responses)
  * to guarantee HTTPS HSTS, baseline security headers, and *.workers.dev X-Robots-Tag noindex.
  * Existing response headers are preserved unless overwrite is true; X-Robots-Tag on *.workers.dev

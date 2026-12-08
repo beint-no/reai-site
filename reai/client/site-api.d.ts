@@ -932,6 +932,8 @@ export interface components {
             comment?: string | null;
             /** @description ISO 3166-1 alpha-2 delivery country within the selected market. Defaults to its first country when omitted. */
             countryCode?: string | null;
+            /** @description Optional discount code to validate and apply before checkout creation and its analytics event. */
+            initialDiscountCode?: string | null;
             lines: components["schemas"]["SiteCheckoutLineReq"][];
             /** @description Optional marketing consent and server-forwarded browser attribution metadata for conversions integrations (such as Meta Conversions API). Server-side marketing events are sent only when consent is true. */
             marketingContext?: components["schemas"]["SiteMarketingContextDto"] | null;
