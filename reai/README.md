@@ -1,6 +1,6 @@
 # `reai/` — Shared Libraries & Linter
 
-Everything inside `reai/` is shared across ReAI websites, storefronts, templates, and ReAI Apps. Everything outside `reai/` (`demo/`, `starter/`, `tools/`) is local to this repository.
+Everything inside `reai/` is shared across ReAI websites, storefronts, templates, and ReAI Apps. Everything outside `reai/` (`demo/`, `templates/`, `tools/`) is local to this repository.
 
 ## Structure
 
@@ -9,7 +9,7 @@ Everything inside `reai/` is shared across ReAI websites, storefronts, templates
   - `reai/sdk/worker/`: dual-API client factory (`createReaiClients`), Public API client (`/api/*`), tenant-isolated `caches.default`, security headers & redirects, response/asset builders, auto-escaping `html\`...\`` & JSON-LD/sitemap helpers, checkout/Turnstile/analytics guards, and static-site Worker factory.
   - `reai/sdk/shared/`: zero-dependency runtime helpers usable in both Workers and browsers (`searchItems`, `searchCatalog`, Nordic text normalization & typo tolerance).
   - `reai/sdk/browser/`: XSS-safe DOM builders (`el`/`mount`/`clear`), selector-free storefront analytics, and Turnstile widget loader.
-- `reai/lint/`: single zero-dependency Go linter (`reai-site-lint`), distributed as prebuilt static binaries on GitHub Releases (`lint-v*`). See [reai/lint/README.md](lint/README.md).
+- `reai/lint/`: single zero-dependency Go linter (`reai-site-lint`), distributed as prebuilt static binaries on GitHub Releases (`v*`). See [reai/lint/README.md](lint/README.md).
 
 ## Canonical Worker Bindings
 
@@ -28,7 +28,7 @@ const { site, publicApi } = createReaiClients(env);
 
 ## Distribution (GitHub Releases)
 
-Releases tagged `sdk-vX.Y.Z` publish a SHA-256-verified `reai-site-sdk-vX.Y.Z.tar.gz` archive containing `reai/client/` and `reai/sdk/` (with `reai/sdk/manifest.json`):
+Releases tagged `vX.Y.Z` publish a SHA-256-verified `reai-site-sdk-vX.Y.Z.tar.gz` archive containing `reai/client/` and `reai/sdk/` (with `reai/sdk/manifest.json`):
 
 ```sh
 # Build SDK release archive:
