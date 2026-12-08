@@ -1,10 +1,13 @@
 import { ReaiSiteClient } from "../../../reai/client/index.mjs";
 import {
+  SPECULATION_RULES_PATH,
+  buildEarlyHintsLink,
   createReaiClients,
   createStorefrontLoader,
   escapeHtml,
   extractAttribution,
   handleCanonicalRedirect,
+  handleSpeculationRulesRoute,
   loadVariantAvailability,
   parseCheckoutLines,
   readBoundedJson,
@@ -838,6 +841,20 @@ export default {
     if (url.protocol === "https:")
       headers.set("strict-transport-security", "max-age=31536000");
     if (
+      response.status === 200 &&
+      (headers.get("content-type") || "").includes("text/html")
+    ) {
+      if (!headers.has("speculation-rules")) {
+        headers.set("speculation-rules", `"${SPECULATION_RULES_PATH}"`);
+      }
+      if (!headers.has("link")) {
+        const preload = buildEarlyHintsLink([
+          { href: "/styles.css", as: "style" },
+        ]);
+        if (preload) headers.set("link", preload);
+      }
+    }
+    if (
       url.hostname.endsWith(".workers.dev") ||
       /^\/(?:cart|search)\/?$/.test(url.pathname) ||
       url.pathname.startsWith("/checkout/") ||
@@ -880,6 +897,8 @@ async function handle(request, env, url, ctx) {
       configured: Boolean(env.REAI_API_BASE_URL && env.REAI_SITE_CREDENTIAL),
     });
   }
+  const speculation = handleSpeculationRulesRoute(request);
+  if (speculation) return speculation;
   if (request.method !== "POST" && url.pathname === "/robots.txt") {
     const disallowAll = url.hostname.endsWith(".workers.dev");
     return new Response(

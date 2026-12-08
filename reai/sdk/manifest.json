@@ -1,6 +1,6 @@
 {
   "package": "@reai/site-sdk",
-  "version": "2.9.0",
+  "version": "2.10.0",
   "files": {
     "reai/client/index.mjs": "2130b7622fed3a67a490d4a642150e0710f1e2311600fa0a55c7582c41e1697f",
     "reai/client/package.json": "9d1ad83e9633653840c42e4ee7ab91d5b095dfe5a3244f813232f23cbdd94957",
@@ -8,9 +8,9 @@
     "reai/sdk/browser/analytics.mjs": "2a552c1752ff2563e4f895ef0b89f7e87f16b93d8512afca816fcb3a86dbe4a9",
     "reai/sdk/browser/dom.mjs": "80076a6486cfcdf22e61f47e68bf08def6cdae59035178662f2e61f0d3d8b287",
     "reai/sdk/browser/turnstile.mjs": "dea2c6f4ea170c51eeb3dca069801e2807876cd475b0a7bbdf1c4e7e5f4101e1",
-    "reai/sdk/index.mjs": "8f233c37f9a19e67b7d3bbe5456ae30b38e9914e65d12a7672fc75882dea3c45",
+    "reai/sdk/index.mjs": "21896be44c5d2ca74a392652f4c6e9535c966d7bf3290cb1497ed14b69136d89",
     "reai/sdk/shared/search.mjs": "0144037aa3634f56315493275e22eb862392828620ea4b839959080267d72182",
-    "reai/sdk/version.mjs": "7db7a1d2b6c04d4f207e2448e8e4f7dec91817cd5b4b5b1bfa1ee548947d0b19",
+    "reai/sdk/version.mjs": "4c388986a609298a8c78fb5548cff3a2989655cc39cd31f04751405ed2779001",
     "reai/sdk/worker/analytics.mjs": "76fa8364673eda752f1acf32f6ff1f710339d5b3383fd709805f8a44254f92f2",
     "reai/sdk/worker/cache.mjs": "bfb6ef7e7752b2bee63cb289c7cca5cd73cca7923c214f2e669c13cba2c3e30a",
     "reai/sdk/worker/checkout.mjs": "b4257a2eb0d0550c183ed4572884e974abc4feeab3794436151079f910093296",
@@ -19,7 +19,7 @@
     "reai/sdk/worker/jsonld.mjs": "39cf897a423946bf1a2c4ab0b65786a762d9d0bb0d3ee2b14e590f443ab12b1a",
     "reai/sdk/worker/markets.mjs": "26699ebe9ad86eab3fe821a00e625cf2fb17384158c1477068e6f459d25fb9b5",
     "reai/sdk/worker/public-api.mjs": "d93469393ffec63d6f6d83e1f748b1a4612d5a255e48b1f7d020ab3a7ffcc22e",
-    "reai/sdk/worker/response.mjs": "287d8d7b76db0343b1a8215dfc5a975d617c96ca63cff98ac9844d816e7e41b2",
+    "reai/sdk/worker/response.mjs": "a152ac82c2da50d38c991b6a3d39857d79a4285225493d76bf5a50db66e9ca7d",
     "reai/sdk/worker/security.mjs": "ec48101b24d048acef48dc2290adf29c45b14950250ef63000b2b9faf2969a83",
     "reai/sdk/worker/static.mjs": "90b461d57ef34c2f7455d5b231952d74d95c60114ca40dfb40e8ac22bca35f3e",
     "reai/sdk/worker/storefront.mjs": "7c863102226d17ce0dbe28d2a8718cb8a5e424abd097716a2d952bc6f2fe2e1a",

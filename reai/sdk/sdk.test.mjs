@@ -5,6 +5,7 @@ import test from "node:test";
 import {
   DEFAULT_PUBLIC_ASSET_CACHE,
   REAI_ENV_BINDINGS,
+  SPECULATION_RULES_PATH,
   ReaiPublicApiClient,
   ReaiPublicApiError,
   SDK_PACKAGE,
@@ -12,6 +13,7 @@ import {
   applySecurityHeaders,
   assertSafeCheckoutUrl,
   buildBreadcrumbJsonLd,
+  buildEarlyHintsLink,
   buildOrganizationJsonLd,
   buildProductJsonLd,
   buildSitemapXml,
@@ -32,6 +34,7 @@ import {
   handleAnalyticsIngest,
   handleCanonicalRedirect,
   handlePublicAssetRoutes,
+  handleSpeculationRulesRoute,
   handleWorkersDevRobots,
   html,
   htmlResponse,
@@ -1062,4 +1065,28 @@ test("v2.8.0 hardening: Request inputs, env.REAI_CANONICAL_HOST, bounded subscri
   assert.equal(timingSafeEqual("secret-token", "secret-token"), true);
   assert.equal(timingSafeEqual("secret-token", "secret-tokeN"), false);
   assert.equal(timingSafeEqual("short", "longer"), false);
+});
+
+test("v2.10.0 Early Hints Link builder and Speculation-Rules JSON route", async () => {
+  assert.equal(
+    buildEarlyHintsLink([
+      { href: "/styles.css", as: "style" },
+      { href: "/fonts/inter.woff2", as: "font", crossorigin: true },
+      { href: "/hero.avif", as: "image", fetchpriority: "high" },
+      { href: "/bad\r\ninject", as: "style" },
+    ]),
+    "</styles.css>; rel=preload; as=style, </fonts/inter.woff2>; rel=preload; as=font; crossorigin, </hero.avif>; rel=preload; as=image; fetchpriority=high",
+  );
+
+  assert.equal(handleSpeculationRulesRoute(new Request("https://shop.no/other")), null);
+  assert.equal(handleSpeculationRulesRoute(new Request(`https://shop.no${SPECULATION_RULES_PATH}`, { method: "POST" })), null);
+
+  const res = handleSpeculationRulesRoute(new Request(`https://shop.no${SPECULATION_RULES_PATH}`));
+  assert.ok(res);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("Content-Type"), "application/speculationrules+json; charset=utf-8");
+  assert.equal(res.headers.get("Strict-Transport-Security"), "max-age=31536000; includeSubDomains");
+  const json = /** @type {any} */ (await res.json());
+  assert.equal(json.prefetch[0].eagerness, "moderate");
+  assert.equal(json.prefetch[0].source, "document");
 });
