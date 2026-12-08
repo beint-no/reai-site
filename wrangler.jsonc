@@ -10,7 +10,7 @@
   "assets":{"directory":"demo/public","binding":"ASSETS","run_worker_first":true},
   "vars":{"REAI_API_BASE_URL":"https://app.reai.no","DEMO_MARKET":"default","DEMO_CHECKOUT_ENABLED":"true","DEMO_PAYMENT_MODE":"live","DEMO_MERCHANT_NAME":"Better Integration","DEMO_MERCHANT_ORG_NUMBER":"935733944"},
   "ratelimits":[{"name":"NEWSLETTER_RATE_LIMIT","namespace_id":"931201","simple":{"limit":10,"period":60}}],
-  "observability":{"enabled":true},
+  "observability":{"enabled":true,"traces":{"enabled":true,"head_sampling_rate":0.1}},
   "previews": {
     "vars": {
       "REAI_MANAGED_PREVIEWS": "true",

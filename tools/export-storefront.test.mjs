@@ -60,7 +60,10 @@ test("exports a standalone site without a parent dependency or demo catalog", as
       await readFile(path.join(destination, "wrangler.jsonc"), "utf8"),
     );
     assert.equal(wrangler.compatibility_date, "2026-12-01");
-    assert.deepEqual(wrangler.observability, { enabled: true });
+    assert.deepEqual(wrangler.observability, {
+      enabled: true,
+      traces: { enabled: true, head_sampling_rate: 0.1 },
+    });
     assert.equal(wrangler.previews?.vars?.CHECKOUT_ENABLED, "false");
     assert.match(worker, /CHECKOUT_ENABLED/);
     assert.match(worker, /Disallow: \//);

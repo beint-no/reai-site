@@ -40,7 +40,10 @@ export {
 } from "./worker/jsonld.mjs";
 export {
   DEFAULT_PUBLIC_ASSET_CACHE,
+  SPECULATION_RULES_PATH,
+  buildEarlyHintsLink,
   handlePublicAssetRoutes,
+  handleSpeculationRulesRoute,
   htmlResponse,
   jsonResponse,
   withAssetHeaders,

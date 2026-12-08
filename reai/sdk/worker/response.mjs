@@ -9,6 +9,92 @@ const STATIC_ASSET_RE =
   /\.(?:avif|css|ico|jpe?g|js|mjs|json|map|mp4|png|svg|webm|webp|woff2)$/i;
 
 export const DEFAULT_PUBLIC_ASSET_CACHE = "public, max-age=86400";
+export const SPECULATION_RULES_PATH = "/reai/speculation-rules.json";
+
+const DEFAULT_SPECULATION_EXCLUDE = [
+  "/reai/*",
+  "/api/*",
+  "/checkout*",
+  "/cart*",
+  "/search*",
+];
+
+/**
+ * Build an RFC 8288 `Link` preload header string for Cloudflare 103 Early Hints.
+ * @param {ReadonlyArray<{
+ *   href: string,
+ *   as: "style" | "script" | "image" | "font",
+ *   crossorigin?: boolean,
+ *   fetchpriority?: "high" | "low",
+ * }>} preloads
+ * @returns {string}
+ */
+export function buildEarlyHintsLink(preloads) {
+  /** @type {string[]} */
+  const parts = [];
+  for (const item of preloads) {
+    const href = typeof item?.href === "string" ? item.href.trim() : "";
+    if (!href || /[\r\n<>;,]/.test(href)) continue;
+    let entry = `<${href}>; rel=preload; as=${item.as}`;
+    if (item.crossorigin) entry += "; crossorigin";
+    if (item.fetchpriority) entry += `; fetchpriority=${item.fetchpriority}`;
+    parts.push(entry);
+  }
+  return parts.join(", ");
+}
+
+/**
+ * Serve a same-origin `application/speculationrules+json` document for the `Speculation-Rules`
+ * HTTP header so browsers prefetch product/content pages on hover/tap without relaxing CSP
+ * (`script-src 'self'`).
+ *
+ * Returns `null` when the request is not GET/HEAD for `options.path` (default `/reai/speculation-rules.json`).
+ *
+ * @param {Request} request
+ * @param {{
+ *   path?: string,
+ *   include?: string | readonly string[],
+ *   exclude?: readonly string[],
+ *   eagerness?: "conservative" | "moderate" | "eager",
+ *   cacheControl?: string,
+ *   csp?: string,
+ * }} [options]
+ * @returns {Response | null}
+ */
+export function handleSpeculationRulesRoute(request, options = {}) {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return null;
+  }
+  const url = new URL(request.url);
+  const routePath = options.path ?? SPECULATION_RULES_PATH;
+  if (url.pathname !== routePath) {
+    return null;
+  }
+  const rules = {
+    prefetch: [
+      {
+        source: "document",
+        where: {
+          and: [
+            { href_matches: options.include ?? "/*" },
+            { not: { href_matches: options.exclude ?? DEFAULT_SPECULATION_EXCLUDE } },
+            { not: { selector_matches: "[rel~=nofollow], [download], [data-no-prefetch]" } },
+          ],
+        },
+        eagerness: options.eagerness ?? "moderate",
+      },
+    ],
+  };
+  const headers = new Headers({
+    "Content-Type": "application/speculationrules+json; charset=utf-8",
+    "Cache-Control": options.cacheControl ?? "public, max-age=3600",
+  });
+  applySecurityHeaders(headers, options.csp ? { url, csp: options.csp } : { url });
+  return new Response(request.method === "HEAD" ? null : `${JSON.stringify(rules)}\n`, {
+    status: 200,
+    headers,
+  });
+}
 
 /**
  * Build an HTML Response with ReAI baseline security headers and safe Cache-Control defaults.
