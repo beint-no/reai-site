@@ -17,7 +17,7 @@ import {
   handleWorkersDevRobots,
   jsonResponse,
   verifyWebhookHmac,
-} from "../../reai/sdk/index.mjs";
+} from "../../../reai/sdk/index.mjs";
 
 const CANONICAL_HOST = "";
 const STATIC_ASSET_RE =

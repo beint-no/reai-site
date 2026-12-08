@@ -280,7 +280,7 @@ func discoverRepoAt(abs string, sub SubmoduleInfo) *RepoContext {
 		Path:        sub.Path,
 		AbsPath:     abs,
 		Kind:        sub.Kind,
-		IsCustomer:  sub.Kind == "site" || name == "reai-storefront-starter",
+		IsCustomer:  sub.Kind == "site",
 		PublicFiles: map[string]map[string]bool{},
 	}
 
@@ -344,9 +344,6 @@ func discoverRepoAt(abs string, sub SubmoduleInfo) *RepoContext {
 		}
 		if d.IsDir() {
 			if repo.Kind == "apps" && filepath.Dir(p) == abs && d.Name() != "web" {
-				return filepath.SkipDir
-			}
-			if repo.Kind == "resource" && filepath.Dir(p) == abs && d.Name() == "templates" {
 				return filepath.SkipDir
 			}
 			switch d.Name() {
@@ -501,7 +498,7 @@ func isWorkerSourcePath(rel string) bool {
 	if strings.HasSuffix(rel, ".test.js") || strings.HasSuffix(rel, ".test.mjs") || strings.HasSuffix(rel, ".type-test.mjs") || strings.HasSuffix(rel, ".d.ts") {
 		return false
 	}
-	if strings.HasPrefix(rel, "tools/") || strings.HasPrefix(rel, ".github/") || strings.HasPrefix(rel, "scripts/") {
+	if strings.HasPrefix(rel, "tools/") || strings.HasPrefix(rel, ".github/") || strings.HasPrefix(rel, "scripts/") || strings.Contains(rel, "/tools/") || strings.Contains(rel, "/.github/") {
 		return false
 	}
 	ext := filepath.Ext(rel)
@@ -512,7 +509,7 @@ func isWorkerSourcePath(rel string) bool {
 	if strings.Contains(base, "worker") || strings.Contains(base, "routes") || strings.Contains(base, "market") || strings.Contains(base, "redirect") || strings.Contains(base, "checkout") || strings.Contains(base, "storefront") {
 		return true
 	}
-	if strings.HasPrefix(rel, "src/") || strings.HasPrefix(rel, "web/worker/") || strings.HasPrefix(rel, "lib/") || strings.HasPrefix(rel, "packages/") || strings.HasPrefix(rel, "reai/sdk/") || strings.HasPrefix(rel, "demo/src/") || strings.HasPrefix(rel, "starter/src/") || strings.HasPrefix(rel, "static-starter/src/") || strings.HasPrefix(rel, "app-starter/src/") {
+	if strings.HasPrefix(rel, "src/") || strings.HasPrefix(rel, "web/worker/") || strings.HasPrefix(rel, "lib/") || strings.HasPrefix(rel, "packages/") || strings.HasPrefix(rel, "reai/sdk/") || strings.HasPrefix(rel, "demo/src/") || strings.HasPrefix(rel, "templates/") {
 		return true
 	}
 	return false

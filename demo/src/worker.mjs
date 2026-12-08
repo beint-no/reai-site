@@ -1,9 +1,9 @@
 // @ts-check
 /** @typedef {{ REAI_SITE_CREDENTIAL?: string, REAI_API_BASE_URL?: string, DEMO_MARKET?: string, DEMO_CHECKOUT_ENABLED?: string, CHECKOUT_ENABLED?: string, DEMO_PAYMENT_MODE?: string, DEMO_MERCHANT_NAME?: string, DEMO_MERCHANT_ORG_NUMBER?: string, DEMO_PREVIEW?: string, TURNSTILE_SECRET_KEY?: string, NEWSLETTER_RATE_LIMIT?: { limit(options: { key: string }): Promise<{ success: boolean }> }, ASSETS: Fetcher }} DemoEnv */
 import { ReaiSiteClient } from "../../reai/client/index.mjs";
-import { storeContent as starterContent } from "../../starter/src/store-content.js";
-import starter from "../../starter/src/worker.js";
-import { humanCheckFailed } from "../../starter/src/turnstile.js";
+import { storeContent as starterContent } from "../../templates/storefront/src/store-content.js";
+import starter from "../../templates/storefront/src/worker.js";
+import { humanCheckFailed } from "../../templates/storefront/src/turnstile.js";
 import { TURNSTILE_SITE_KEY } from "./showcase.mjs";
 import {
   HANDLE,

@@ -100,9 +100,6 @@ func collectLiveTargets(hub *HubContext) []liveTarget {
 
 	var targets []liveTarget
 	for _, repo := range hub.Repos {
-		if repo.Name == "reai-storefront-starter" {
-			continue
-		}
 		if repo.Name == "sites-aleksander-saetre-holding-as" {
 			targets = append(targets,
 				liveTarget{Repo: repo.Name, ApexDomain: "p-plass.no", HasWWW: true, WorkersDev: "p-plass-no.respiro.workers.dev"},

@@ -1,4 +1,4 @@
-import { ReaiSiteClient } from "../../reai/client/index.mjs";
+import { ReaiSiteClient } from "../../../reai/client/index.mjs";
 import {
   createReaiClients,
   createStorefrontLoader,
@@ -11,14 +11,14 @@ import {
   sanitizeAnalyticsBatch,
   searchCatalog,
   unwrapSiteDelivery,
-} from "../../reai/sdk/index.mjs";
+} from "../../../reai/sdk/index.mjs";
 import { storeContent } from "./store-content.js";
 import { language, ui } from "./ui-copy.js";
 import { humanCheckFailed } from "./turnstile.js";
 import {
   renderCatalogFilters,
   renderCatalogTools,
-} from "../../demo/src/catalog-filters.mjs";
+} from "../../../demo/src/catalog-filters.mjs";
 
 const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;

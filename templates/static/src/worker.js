@@ -6,7 +6,7 @@ import {
   jsonResponse,
   readBoundedJson,
   unwrapSiteDelivery,
-} from "../../reai/sdk/index.mjs";
+} from "../../../reai/sdk/index.mjs";
 
 const CANONICAL_HOST = "";
 

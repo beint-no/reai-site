@@ -25,9 +25,9 @@
   "include": [
     "reai/client/**/*.mjs",
     "reai/sdk/**/*.mjs",
-    "starter/src/worker.js",
-    "static-starter/src/worker.js",
-    "app-starter/src/worker.js",
+    "templates/storefront/src/worker.js",
+    "templates/static/src/worker.js",
+    "templates/app/src/worker.js",
     "demo/src/worker.mjs"
   ]
 }
