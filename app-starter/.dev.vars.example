@@ -1,0 +1,10 @@
+# Copy to ignored .dev.vars for local Wrangler development.
+REAI_API_BASE_URL=https://app.reai.no
+# Optional Site API credential (read-only PREVIEW credential recommended locally)
+REAI_SITE_CREDENTIAL=
+# Optional ReAI Public API token (grant least-privilege scopes in ReAI Settings)
+REAI_API_TOKEN=
+# Optional HMAC secret for verifying inbound ReAI webhooks on POST /api/webhooks/reai
+REAI_WEBHOOK_SECRET=
+# Example bearer secret for authenticated /api/app/* routes (replace with your auth layer)
+APP_SESSION_SECRET=

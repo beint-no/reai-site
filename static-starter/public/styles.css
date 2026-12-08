@@ -1,0 +1,28 @@
+:root {
+  color-scheme: light;
+  --bg: #fafaf8;
+  --fg: #18181b;
+  --muted: #52525b;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, sans-serif;
+  background: var(--bg);
+  color: var(--fg);
+  line-height: 1.6;
+}
+
+.shell {
+  max-width: 48rem;
+  margin: 4rem auto;
+  padding: 0 1.5rem;
+}
+
+p {
+  color: var(--muted);
+}

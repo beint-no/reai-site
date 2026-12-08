@@ -1,0 +1,302 @@
+package lint
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+func isSecretVarName(key string) bool {
+	u := strings.ToUpper(key)
+	switch u {
+	case "REAI_SITE_CREDENTIAL", "REAI_SITE_TOKEN", "TURNSTILE_SECRET_KEY", "RESEND_API_KEY":
+		return true
+	}
+	return strings.Contains(u, "SECRET") || strings.Contains(u, "PRIVATE_KEY") || strings.Contains(u, "PASSWORD") || strings.HasSuffix(u, "_TOKEN") || strings.HasSuffix(u, "_API_KEY")
+}
+
+func wranglerRules() []Rule {
+	return []Rule{
+		{
+			ID:          "site-api/no-nonprod-api-url",
+			Severity:    SeverityError,
+			Description: "Production wrangler.jsonc vars must never point REAI_API_BASE_URL / REAI_BASE_URL at localhost, ngrok, or plain http://",
+			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
+				var out []Finding
+				for _, w := range repo.Wranglers {
+					if w.ParseErr != nil || w.IsTemplate {
+						continue
+					}
+					for _, key := range []string{"REAI_API_BASE_URL", "REAI_BASE_URL"} {
+						val := strings.TrimSpace(w.Vars[key])
+						if val == "" {
+							continue
+						}
+						lower := strings.ToLower(val)
+						if strings.HasPrefix(lower, "http://") || strings.Contains(lower, "localhost") || strings.Contains(lower, "127.0.0.1") || strings.Contains(lower, "ngrok") {
+							out = append(out, Finding{
+								Rule:     "site-api/no-nonprod-api-url",
+								Severity: SeverityError,
+								Repo:     repo.Name,
+								File:     w.RelPath,
+								Message:  fmt.Sprintf("vars.%s points to non-production URL %q", key, val),
+								Hint:     `set "https://app.reai.no" in wrangler.jsonc vars and keep local overrides in ignored .dev.vars`,
+							})
+						}
+					}
+				}
+				return out
+			},
+		},
+		{
+			ID:          "wrangler/no-hardcoded-secrets",
+			Severity:    SeverityError,
+			Description: "Secrets and Site API tokens must never be committed in wrangler.jsonc vars (use wrangler secret put)",
+			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
+				var out []Finding
+				for _, w := range repo.Wranglers {
+					if w.ParseErr != nil {
+						continue
+					}
+					for k, v := range w.Vars {
+						if isSecretVarName(k) && strings.TrimSpace(v) != "" {
+							out = append(out, Finding{
+								Rule:     "wrangler/no-hardcoded-secrets",
+								Severity: SeverityError,
+								Repo:     repo.Name,
+								File:     w.RelPath,
+								Message:  fmt.Sprintf("vars.%s looks like a secret committed in wrangler config", k),
+								Hint:     fmt.Sprintf("remove %s from wrangler.jsonc vars and set it via `npx wrangler secret put %s`", k, k),
+							})
+						}
+					}
+					for k, v := range w.PreviewVars {
+						if isSecretVarName(k) && strings.TrimSpace(v) != "" {
+							out = append(out, Finding{
+								Rule:     "wrangler/no-hardcoded-secrets",
+								Severity: SeverityError,
+								Repo:     repo.Name,
+								File:     w.RelPath,
+								Message:  fmt.Sprintf("previews.vars.%s looks like a secret committed in wrangler config", k),
+								Hint:     fmt.Sprintf("remove %s from previews.vars and configure it via Cloudflare Worker secrets (`npx wrangler secret put %s`)", k, k),
+							})
+						}
+					}
+				}
+				return out
+			},
+		},
+		{
+			ID:          "wrangler/valid-jsonc",
+			Severity:    SeverityError,
+			Description: "All wrangler*.jsonc files must parse cleanly as valid JSONC",
+			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
+				var out []Finding
+				for _, w := range repo.Wranglers {
+					if w.ParseErr != nil {
+						out = append(out, Finding{
+							Rule:     "wrangler/valid-jsonc",
+							Severity: SeverityError,
+							Repo:     repo.Name,
+							File:     w.RelPath,
+							Message:  fmt.Sprintf("failed to parse JSONC: %v", w.ParseErr),
+							Hint:     "fix the JSONC syntax error (trailing comma, unquoted key, or unclosed string) in wrangler.jsonc",
+						})
+					}
+				}
+				return out
+			},
+		},
+		{
+			ID:          "wrangler/observability",
+			Severity:    SeverityError,
+			Description: "Every Worker wrangler config must enable observability ({ enabled: true })",
+			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
+				var out []Finding
+				for _, w := range repo.Wranglers {
+					if w.ParseErr != nil {
+						continue
+					}
+					if w.Observability == nil || !*w.Observability {
+						out = append(out, Finding{
+							Rule:     "wrangler/observability",
+							Severity: SeverityError,
+							Repo:     repo.Name,
+							File:     w.RelPath,
+							Message:  "missing or disabled observability",
+							Hint:     `add "observability": { "enabled": true } to wrangler.jsonc`,
+						})
+					}
+				}
+				return out
+			},
+		},
+		{
+			ID:          "wrangler/compat-date",
+			Severity:    SeverityError,
+			Description: "compatibility_date must meet or exceed the fleet baseline",
+			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
+				var out []Finding
+				for _, w := range repo.Wranglers {
+					if w.ParseErr != nil {
+						continue
+					}
+					if w.CompatibilityDate == "" {
+						out = append(out, Finding{
+							Rule:     "wrangler/compat-date",
+							Severity: SeverityError,
+							Repo:     repo.Name,
+							File:     w.RelPath,
+							Message:  "missing compatibility_date",
+							Hint:     fmt.Sprintf(`add "compatibility_date": %q to wrangler.jsonc`, hub.Policy.MinCompatDate),
+						})
+					} else if w.CompatibilityDate < hub.Policy.MinCompatDate {
+						out = append(out, Finding{
+							Rule:     "wrangler/compat-date",
+							Severity: SeverityError,
+							Repo:     repo.Name,
+							File:     w.RelPath,
+							Message:  fmt.Sprintf("compatibility_date %q is older than fleet baseline %q", w.CompatibilityDate, hub.Policy.MinCompatDate),
+							Hint:     fmt.Sprintf(`bump "compatibility_date" to %q (or newer) in wrangler.jsonc`, hub.Policy.MinCompatDate),
+						})
+					}
+				}
+				return out
+			},
+		},
+		{
+			ID:          "wrangler/schema",
+			Severity:    SeverityError,
+			Description: "$schema must be present and valid (no malformed relative URLs like ../../https://...)",
+			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
+				var out []Finding
+				for _, w := range repo.Wranglers {
+					if w.ParseErr != nil {
+						continue
+					}
+					if w.Schema == "" {
+						out = append(out, Finding{
+							Rule:     "wrangler/schema",
+							Severity: SeverityError,
+							Repo:     repo.Name,
+							File:     w.RelPath,
+							Message:  "missing $schema property for editor validation",
+							Hint:     `add "$schema": "https://unpkg.com/wrangler/config-schema.json" (or "node_modules/wrangler/config-schema.json") to wrangler.jsonc`,
+						})
+						continue
+					}
+					if strings.Contains(w.Schema, "http://") || strings.Contains(w.Schema, "https://") {
+						if !strings.HasPrefix(w.Schema, "https://") {
+							out = append(out, Finding{
+								Rule:     "wrangler/schema",
+								Severity: SeverityError,
+								Repo:     repo.Name,
+								File:     w.RelPath,
+								Message:  fmt.Sprintf("malformed $schema path %q", w.Schema),
+								Hint:     `set "$schema": "https://unpkg.com/wrangler/config-schema.json"`,
+							})
+						}
+						continue
+					}
+					if !strings.Contains(w.Schema, "node_modules/") {
+						target := filepath.Join(filepath.Dir(w.AbsPath), filepath.FromSlash(w.Schema))
+						if _, err := os.Stat(target); err != nil {
+							out = append(out, Finding{
+								Rule:     "wrangler/schema",
+								Severity: SeverityError,
+								Repo:     repo.Name,
+								File:     w.RelPath,
+								Message:  fmt.Sprintf("local $schema %q does not exist", w.Schema),
+								Hint:     `set "$schema": "https://unpkg.com/wrangler/config-schema.json" or point to an existing schema file`,
+							})
+						}
+					}
+				}
+				return out
+			},
+		},
+		{
+			ID:          "wrangler/previews-checkout-disabled",
+			Severity:    SeverityError,
+			Description: "Site API wrangler configs with previews.vars must disable checkout in preview environments",
+			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
+				if !repo.HasSiteAPI() {
+					return nil
+				}
+				var out []Finding
+				for _, w := range repo.Wranglers {
+					if w.ParseErr != nil || !w.HasPreviews || w.IsLegacy || w.IsAlias {
+						continue
+					}
+					disabled := strings.EqualFold(w.PreviewVars["CHECKOUT_ENABLED"], "false") ||
+						strings.EqualFold(w.PreviewVars["STOREFRONT_CHECKOUT_ENABLED"], "false") ||
+						strings.EqualFold(w.PreviewVars["DEMO_CHECKOUT_ENABLED"], "false") ||
+						strings.EqualFold(w.Vars["STOREFRONT_CHECKOUT_ENABLED"], "false") ||
+						strings.EqualFold(w.Vars["REAI_REVIEW_ONLY"], "true")
+					if !disabled {
+						out = append(out, Finding{
+							Rule:     "wrangler/previews-checkout-disabled",
+							Severity: SeverityError,
+							Repo:     repo.Name,
+							File:     w.RelPath,
+							Message:  "previews.vars does not disable checkout",
+							Hint:     `set "previews": { "vars": { "CHECKOUT_ENABLED": "false" } } in wrangler.jsonc so preview URLs can never create live orders`,
+						})
+					}
+				}
+				return out
+			},
+		},
+		{
+			ID:          "wrangler/www-domain-paired",
+			Severity:    SeverityError,
+			Description: "Wrangler configs binding an apex custom domain must also bind www.<apex> so www redirects work over HTTPS",
+			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
+				var out []Finding
+				for _, w := range repo.Wranglers {
+					if w.ParseErr != nil || w.IsTemplate || w.IsLegacy || w.IsAlias {
+						continue
+					}
+					if rawBytes, err := os.ReadFile(w.AbsPath); err == nil {
+						raw := strings.ToLower(string(rawBytes))
+						if strings.Contains(raw, "no-www") || strings.Contains(raw, "www-redirect: external") {
+							continue
+						}
+					}
+					customDomains := map[string]bool{}
+					for _, r := range w.Routes {
+						if r.CustomDomain && r.Pattern != "" {
+							customDomains[strings.ToLower(strings.TrimSpace(r.Pattern))] = true
+						}
+					}
+					for _, r := range w.Routes {
+						if !r.CustomDomain {
+							continue
+						}
+						pat := strings.ToLower(strings.TrimSpace(r.Pattern))
+						if pat == "" || strings.HasPrefix(pat, "www.") || strings.Contains(pat, "*") || strings.Contains(pat, "/") {
+							continue
+						}
+						// Apex domain has exactly 2 labels (e.g. example.no, example.com).
+						if strings.Count(pat, ".") != 1 {
+							continue
+						}
+						www := "www." + pat
+						if !customDomains[www] {
+							out = append(out, Finding{
+								Rule:     "wrangler/www-domain-paired",
+								Severity: SeverityError,
+								Repo:     repo.Name,
+								File:     w.RelPath,
+								Message:  fmt.Sprintf("custom domain %q is missing paired %q custom domain route", pat, www),
+								Hint:     fmt.Sprintf(`add { "pattern": %q, "custom_domain": true } alongside %q (or add a "// no-www" comment if www is handled externally)`, www, pat),
+							})
+						}
+					}
+				}
+				return out
+			},
+		},
+	}
+}

@@ -1,0 +1,131 @@
+/**
+ * Standard Cloudflare Worker security headers, canonical www->apex redirects,
+ * and *.workers.dev noindex / robots.txt guards for ReAI storefronts.
+ */
+
+export const DEFAULT_CSP =
+  "default-src 'self'; img-src 'self' https: data:; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'";
+
+export const DEFAULT_PERMISSIONS_POLICY = "camera=(), microphone=(), geolocation=(), payment=()";
+export const DEFAULT_REFERRER_POLICY = "strict-origin-when-cross-origin";
+export const DEFAULT_HSTS = "max-age=31536000; includeSubDomains";
+
+/**
+ * Apply baseline ReAI security headers, HTTPS HSTS, and *.workers.dev X-Robots-Tag noindex.
+ * @param {Headers} headers
+ * @param {{
+ *   url: URL,
+ *   csp?: string,
+ *   permissionsPolicy?: string,
+ *   referrerPolicy?: string,
+ *   hsts?: string,
+ * }} options
+ */
+export function applySecurityHeaders(headers, options) {
+  headers.set("Content-Security-Policy", options.csp ?? DEFAULT_CSP);
+  headers.set("X-Content-Type-Options", "nosniff");
+  headers.set("Referrer-Policy", options.referrerPolicy ?? DEFAULT_REFERRER_POLICY);
+  headers.set("Permissions-Policy", options.permissionsPolicy ?? DEFAULT_PERMISSIONS_POLICY);
+  if (options.url.protocol === "https:") {
+    headers.set("Strict-Transport-Security", options.hsts ?? DEFAULT_HSTS);
+  }
+  if (options.url.hostname.endsWith(".workers.dev")) {
+    headers.set("X-Robots-Tag", "noindex, nofollow");
+  }
+  return headers;
+}
+
+/**
+ * Redirect www.<canonicalHost> to https://<canonicalHost>, preserving path and query string.
+ * Returns null if the request does not require a canonical redirect.
+ * @param {Request} request
+ * @param {{ canonicalHost: string, status?: 301 | 308 }} options
+ * @returns {Response | null}
+ */
+export function handleCanonicalRedirect(request, options) {
+  const url = new URL(request.url);
+  const canonical = options.canonicalHost.toLowerCase().replace(/^www\./, "");
+  if (url.hostname.toLowerCase() !== `www.${canonical}`) {
+    return null;
+  }
+  const target = `https://${canonical}${url.pathname}${url.search}`;
+  const headers = new Headers({ Location: target });
+  if (url.protocol === "https:") {
+    headers.set("Strict-Transport-Security", DEFAULT_HSTS);
+  }
+  return new Response(null, { status: options.status ?? 301, headers });
+}
+
+/**
+ * Serve a Disallow-all robots.txt on *.workers.dev preview hosts so search engines never index previews.
+ * Returns null for non-preview hosts or non-robots paths.
+ * @param {Request} request
+ * @returns {Response | null}
+ */
+export function handleWorkersDevRobots(request) {
+  const url = new URL(request.url);
+  if (!url.hostname.endsWith(".workers.dev") || url.pathname !== "/robots.txt") {
+    return null;
+  }
+  const headers = new Headers({
+    "Content-Type": "text/plain; charset=utf-8",
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+    "X-Robots-Tag": "noindex, nofollow",
+  });
+  if (url.protocol === "https:") {
+    headers.set("Strict-Transport-Security", DEFAULT_HSTS);
+  }
+  return new Response(request.method === "HEAD" ? null : "User-agent: *\nDisallow: /\n", {
+    status: 200,
+    headers,
+  });
+}
+
+/**
+ * Wrap any Response (including env.ASSETS.fetch responses or custom HTML/redirect responses)
+ * to guarantee HTTPS HSTS, baseline security headers, and *.workers.dev X-Robots-Tag noindex.
+ * Existing response headers are preserved unless overwrite is true; X-Robots-Tag on *.workers.dev
+ * is always enforced.
+ * @param {Response} response
+ * @param {URL | string} urlOrString
+ * @param {{
+ *   csp?: string,
+ *   applyDefaultCsp?: boolean,
+ *   permissionsPolicy?: string,
+ *   referrerPolicy?: string,
+ *   hsts?: string,
+ *   frameOptions?: string,
+ *   overwrite?: boolean,
+ * }} [options]
+ * @returns {Response}
+ */
+export function finalizeResponse(response, urlOrString, options = {}) {
+  const url = urlOrString instanceof URL ? urlOrString : new URL(urlOrString);
+  const headers = new Headers(response.headers);
+  const set = (name, value) => {
+    if (options.overwrite || !headers.has(name)) {
+      headers.set(name, value);
+    }
+  };
+  if (options.csp || options.applyDefaultCsp) {
+    set("Content-Security-Policy", options.csp ?? DEFAULT_CSP);
+  }
+  set("X-Content-Type-Options", "nosniff");
+  set("Referrer-Policy", options.referrerPolicy ?? DEFAULT_REFERRER_POLICY);
+  set("Permissions-Policy", options.permissionsPolicy ?? DEFAULT_PERMISSIONS_POLICY);
+  if (options.frameOptions) {
+    set("X-Frame-Options", options.frameOptions);
+  }
+  if (url.protocol === "https:") {
+    set("Strict-Transport-Security", options.hsts ?? DEFAULT_HSTS);
+  }
+  if (url.hostname.endsWith(".workers.dev")) {
+    headers.set("X-Robots-Tag", "noindex, nofollow");
+  }
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}

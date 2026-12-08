@@ -1,0 +1,10 @@
+[
+  {
+    "id": "site",
+    "config": "wrangler.jsonc",
+    "credentialBinding": "REAI_SITE_CREDENTIAL",
+    "checks": [
+      "check"
+    ]
+  }
+]

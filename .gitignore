@@ -1,0 +1,14 @@
+node_modules/
+.dev.vars
+.wrangler/
+.DS_Store
+*.log
+.tools/
+dist/
+starter/public/assets/cart-controls.js
+starter/public/assets/catalog-filter-data.js
+starter/public/assets/catalog-filters.js
+starter/public/assets/turnstile.js
+.local/
+demo/public/starter/
+.preview/

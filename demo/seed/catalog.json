@@ -1,0 +1,224 @@
+{
+  "name": "ReAI sin test-nettbutikk",
+  "products": [
+    {
+      "handle": "heia-reai",
+      "title": "Donasjon til ReAI",
+      "description": "Støtt utviklingen av ReAI og åpen kildekode hos Better Integration, vår ideelle utviklingspartner. Velg 100, 500 eller 1 000 kr som et frivillig bidrag. Ingen varer, tjenester eller gavekortsaldo følger med donasjonen. Betalingen mottas av Better Integration.",
+      "variants": [
+        {
+          "title": "100 kr",
+          "price": 100
+        },
+        {
+          "title": "500 kr",
+          "price": 500
+        },
+        {
+          "title": "1 000 kr",
+          "price": 1000
+        }
+      ],
+      "collection": "god-karma",
+      "art": "heart",
+      "en": {
+        "title": "Donation to ReAI",
+        "description": "Support ReAI development and open-source software at Better Integration, our nonprofit development partner. Choose 100, 500 or 1,000 kr as a voluntary contribution. This donation includes no goods, services or gift-card balance. Payment is received by Better Integration."
+      }
+    },
+    {
+      "handle": "motivasjon-til-greg",
+      "title": "Motivasjon til Greg",
+      "description": "Et symbolsk testprodukt med to beløpsvarianter: 49 og 149 kr. Prøv hvordan samme produkt kan ha ulike priser per variant. Ingen kaffe, motivasjon eller andre varer eller tjenester leveres.",
+      "variants": [
+        {
+          "title": "Litt pågangsmot",
+          "price": 49
+        },
+        {
+          "title": "Maksimal Greg-energi",
+          "price": 149
+        }
+      ],
+      "collection": "kontor-magi",
+      "art": "mug",
+      "en": {
+        "title": "Motivation for Greg",
+        "description": "A symbolic test product with two price variants: 49 and 149 kr. Try different prices within the same product. No coffee, motivation or other goods or services are delivered."
+      }
+    },
+    {
+      "handle": "reai-gavekort",
+      "title": "ReAI gavekort",
+      "description": "Kjøp et gavekort på 250, 500 eller 1 000 kr som kan brukes til å betale for ReAI. Du mottar en ordrebekreftelse på e-post. Send den til post@reai.no og oppgi hvilken ReAI-kunde eller faktura gavekortet skal brukes til. Vi bekrefter betalingen og håndterer innløsningen manuelt; ingen automatisk gavekortkode eller saldo opprettes. Betalingen mottas av Better Integration. Gavekort er ikke omfattet av testbutikkens rabattkoder.",
+      "variants": [
+        {
+          "title": "250 kr",
+          "price": 250
+        },
+        {
+          "title": "500 kr",
+          "price": 500
+        },
+        {
+          "title": "1 000 kr",
+          "price": 1000
+        }
+      ],
+      "collection": "smarte-gaver",
+      "art": "gift",
+      "en": {
+        "title": "ReAI gift card",
+        "description": "Buy a 250, 500 or 1,000 kr gift card to pay for ReAI. You receive an order confirmation by email. Forward it to post@reai.no and identify the ReAI customer or invoice it should pay for. We verify payment and handle redemption manually; no automatic gift-card code or balance is created. Payment is received by Better Integration. Gift cards are excluded from the test store’s discount codes."
+      }
+    },
+    {
+      "handle": "zen-i-innboksen",
+      "title": "Zen i innboksen",
+      "description": "Et fiktivt testprodukt med én variant. Se hvordan en enkel produktside bruker beskrivelse, bilde, pris og tilgjengelighet fra ReAI. Kjøpet gir ingen varer, tjenester eller endringer i innboksen din.",
+      "variants": [
+        {
+          "title": "En liten pause",
+          "price": 79
+        }
+      ],
+      "collection": "kontor-magi",
+      "art": "cloud",
+      "en": {
+        "title": "Inbox zen",
+        "description": "A fictional test product with one variant. See a simple product page use descriptions, images, prices and availability from ReAI. This purchase provides no goods, services or changes to your inbox."
+      }
+    },
+    {
+      "handle": "kvitteringskonfetti",
+      "title": "Kvitteringskonfetti",
+      "description": "Et fiktivt testprodukt med to fargevarianter til samme pris. Prøv Solgul og ReAI-blå som fargevalg i Studio-designet. Variant-ID og pris kommer fra ReAI; ingen konfetti eller andre varer leveres.",
+      "variants": [
+        {
+          "title": "Solgul",
+          "price": 129
+        },
+        {
+          "title": "ReAI-blå",
+          "price": 129
+        }
+      ],
+      "collection": "kontor-magi",
+      "art": "confetti",
+      "en": {
+        "title": "Receipt confetti",
+        "description": "A fictional test product with two color variants at the same price. Try Yellow and ReAI blue as swatches in the Studio design. Variant IDs and prices come from ReAI; no confetti or other goods are delivered."
+      }
+    },
+    {
+      "handle": "mandagsmot",
+      "title": "Mandagsmot",
+      "description": "Et fiktivt testprodukt som viser sammenligningspris og medlemskap i en samling. Prisen er 99 kr; 149 kr er en illustrativ visningspris, ikke en dokumentert tidligere salgspris. Ingen varer eller tjenester leveres.",
+      "variants": [
+        {
+          "title": "Standard dose",
+          "price": 99,
+          "compareAtPrice": 149
+        }
+      ],
+      "collection": "god-karma",
+      "art": "sun",
+      "en": {
+        "title": "Monday courage",
+        "description": "A fictional test product showing compare-at prices and collection membership. The price is 99 kr; 149 kr is an illustrative display price, not a documented previous selling price. No goods or services are delivered."
+      }
+    },
+    {
+      "handle": "test-betaling",
+      "title": "Test betaling",
+      "description": "Prøv hele kjøpsflyten for 1, 10 eller 100 kr: handlekurv, betaling, ordre og kvittering. Velg beløpet du vil teste med. Fullført betaling trekker det valgte beløpet. Ingen varer eller tjenester leveres.",
+      "variants": [
+        {
+          "title": "1 kr",
+          "price": 1
+        },
+        {
+          "title": "10 kr",
+          "price": 10
+        },
+        {
+          "title": "100 kr",
+          "price": 100
+        }
+      ],
+      "collection": "god-karma",
+      "art": "heart",
+      "en": {
+        "title": "Test a payment",
+        "description": "Try the full purchase flow for 1, 10 or 100 kr: cart, payment, order and receipt. Choose the amount you want to test. Completing payment charges the selected amount. No goods or services are delivered."
+      }
+    }
+  ],
+  "collections": [
+    {
+      "handle": "god-karma",
+      "title": "Testkjøp og støtte",
+      "description": "Testbeløp fra 1 kr og frivillig støtte til ReAI-utvikling.",
+      "en": {
+        "title": "Test payments & support",
+        "description": "Test payments from 1 kr and voluntary support for ReAI development."
+      }
+    },
+    {
+      "handle": "kontor-magi",
+      "title": "Kontormagi",
+      "description": "Fiktive produkter som viser beløpsvarianter, fargevalg og produktdetaljer.",
+      "en": {
+        "title": "Office magic",
+        "description": "Fictional products demonstrating price variants, swatches and product detail."
+      }
+    },
+    {
+      "handle": "smarte-gaver",
+      "title": "ReAI gavekort",
+      "description": "Gavekort til ReAI med manuell innløsning via post@reai.no.",
+      "en": {
+        "title": "ReAI gift cards",
+        "description": "ReAI gift cards, manually redeemed through post@reai.no."
+      }
+    },
+    {
+      "handle": "alle-demo-objekter",
+      "title": "Alle produkter",
+      "description": "En automatisk samling basert på merket ReAI Demo. ReAI holder medlemskapet oppdatert.",
+      "type": "automated",
+      "rules": {
+        "match": "and",
+        "conditions": [
+          {
+            "field": "brand",
+            "op": "equals",
+            "value": "ReAI Demo"
+          }
+        ]
+      },
+      "en": {
+        "title": "All products",
+        "description": "An automated collection based on the ReAI Demo brand. ReAI keeps membership up to date."
+      }
+    }
+  ],
+  "discounts": [
+    {
+      "code": "REAI-DEMO10",
+      "percentage": 10,
+      "collectionHandle": "god-karma"
+    },
+    {
+      "code": "REAI-MAGI20",
+      "percentage": 20,
+      "collectionHandle": "kontor-magi",
+      "minimumProductGross": 100
+    },
+    {
+      "code": "REAI-FRAKT",
+      "percentage": 0,
+      "includesFreeShipping": true
+    }
+  ]
+}

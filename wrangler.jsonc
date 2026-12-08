@@ -1,0 +1,27 @@
+{
+  "$schema":"https://unpkg.com/wrangler/config-schema.json",
+  "name":"reai-demo-store",
+  "main":"demo/src/worker.mjs",
+  "compatibility_date":"2026-12-01",
+  "workers_dev":true,
+  "dev":{"host":"127.0.0.1"},
+  "routes":[{"pattern":"nettbutikk.reai.no","custom_domain":true}],
+  "build":{"command":"node tools/examples.mjs build storefront"},
+  "assets":{"directory":"demo/public","binding":"ASSETS","run_worker_first":true},
+  "vars":{"REAI_API_BASE_URL":"https://app.reai.no","DEMO_MARKET":"default","DEMO_CHECKOUT_ENABLED":"true","DEMO_PAYMENT_MODE":"live","DEMO_MERCHANT_NAME":"Better Integration","DEMO_MERCHANT_ORG_NUMBER":"935733944"},
+  "ratelimits":[{"name":"NEWSLETTER_RATE_LIMIT","namespace_id":"931201","simple":{"limit":10,"period":60}}],
+  "observability":{"enabled":true},
+  "previews": {
+    "vars": {
+      "REAI_MANAGED_PREVIEWS": "true",
+      "REAI_PREVIEW_API_BASE_URL": "https://app.reai.no",
+      "REAI_API_BASE_URL": "https://app.reai.no",
+      "DEMO_MARKET": "default",
+      "DEMO_CHECKOUT_ENABLED": "false",
+      "DEMO_PAYMENT_MODE": "live",
+      "DEMO_MERCHANT_NAME": "Better Integration",
+      "DEMO_MERCHANT_ORG_NUMBER": "935733944",
+      "CHECKOUT_ENABLED": "false"
+    }
+  }
+}

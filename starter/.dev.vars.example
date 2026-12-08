@@ -1,0 +1,8 @@
+# Copy to `.dev.vars` (gitignored) to test against your real ReAI store catalog locally.
+# Without `.dev.vars`, `npm run dev` starts a built-in local mock Site API automatically.
+REAI_API_BASE_URL=https://app.reai.no
+REAI_SITE_CREDENTIAL=replace-with-a-readonly-preview-site-credential
+# Optional: enable only when this Worker also calls the ReAI Public API (/api/*)
+# using createReaiClients(env) / createPublicApiClientFromEnv(env) from @reai/site-sdk.
+# REAI_API_TOKEN=replace-with-a-public-api-token
+# REAI_TENANT_ID=

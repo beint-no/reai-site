@@ -1,0 +1,4 @@
+# Copy to ignored .dev.vars for local Wrangler development.
+REAI_API_BASE_URL=https://app.reai.no
+# Optional: only needed if using POST /api/newsletter
+REAI_SITE_CREDENTIAL=

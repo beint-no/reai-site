@@ -1,0 +1,30 @@
+{
+  "name": "storefront",
+  "description": "ReAI e-commerce storefront on Cloudflare Workers backed by ReAI Site API",
+  "copy": [
+    { "from": "templates/shared", "to": "" },
+    { "from": "templates/storefront/files", "to": "" },
+    { "from": "starter/src", "to": "src" },
+    { "from": "demo/src/catalog-filters.mjs", "to": "src/catalog-filters.mjs" },
+    { "from": "starter/public", "to": "public", "exclude": ["assets/demo"] },
+    { "from": "demo/public/assets/catalog-filter-data.js", "to": "public/assets/catalog-filter-data.js" },
+    { "from": "demo/public/assets/catalog-filters.js", "to": "public/assets/catalog-filters.js" },
+    { "from": "demo/public/assets/cart-controls.js", "to": "public/assets/cart-controls.js" },
+    { "from": "demo/public/assets/turnstile.js", "to": "public/assets/turnstile.js" },
+    { "from": "starter/.dev.vars.example", "to": ".dev.vars.example" },
+    { "from": "starter/github/dev.mjs", "to": "tools/dev.mjs" },
+    { "from": "starter/github/check-rendered.mjs", "to": "tools/check-rendered.mjs" },
+    { "from": "starter/github/worker.mjs", "to": "tools/worker.mjs" },
+    { "from": "starter/github/preview.yml", "to": ".github/workflows/preview.yml" },
+    { "from": "starter/github/preview.mjs", "to": ".github/preview/preview.mjs" },
+    { "from": "tools/lint.mjs", "to": "tools/lint.mjs" },
+    { "from": "tools/sync-sdk.mjs", "to": "tools/sync-sdk.mjs" },
+    { "from": "reai/client", "to": "reai/client" },
+    { "from": "reai/sdk", "to": "reai/sdk" }
+  ],
+  "replace": [
+    { "file": "src/worker.js", "from": "../../reai/", "to": "../reai/" },
+    { "file": "src/worker.js", "from": "../../demo/src/catalog-filters.mjs", "to": "./catalog-filters.mjs" },
+    { "file": "src/turnstile.js", "from": "../../reai/", "to": "../reai/" }
+  ]
+}

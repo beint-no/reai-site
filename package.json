@@ -1,0 +1,64 @@
+{
+  "name": "reai-site",
+  "private": true,
+  "type": "module",
+  "version": "1.0.0",
+  "description": "One complete ReAI demo store, Site API guide and standalone storefront template",
+  "engines": {
+    "node": ">=26",
+    "npm": ">=11.19"
+  },
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": ">=26",
+      "onFail": "error"
+    },
+    "packageManager": {
+      "name": "npm",
+      "version": ">=11.19",
+      "onFail": "error"
+    }
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "fsevents@2.3.3": true,
+    "workerd@1.20261201.1": true
+  },
+  "scripts": {
+    "check": "npm run lint && npm run typecheck && npm run check:client-boundary && npm test && npm run build && npm run check:workers && npm run check:docs && npm run check:contract && npm run check:dependencies",
+    "lint": "node tools/lint.mjs",
+    "typecheck": "tsc --project tsconfig.json",
+    "check:client-boundary": "node tools/check-site-api-boundary.mjs",
+    "test": "node --test reai/client/*.test.mjs reai/sdk/*.test.mjs starter/src/*.test.js static-starter/src/*.test.js app-starter/src/*.test.js tools/*.test.mjs demo/src/*.test.mjs demo/tools/*.test.mjs",
+    "build:lint-release": "node tools/build-lint-release.mjs",
+    "build:sdk-release": "node tools/build-sdk-release.mjs",
+    "build": "node tools/examples.mjs build storefront",
+    "check:workers": "wrangler deploy --dry-run && wrangler deploy --dry-run --config static-starter/wrangler.jsonc && wrangler deploy --dry-run --config app-starter/wrangler.jsonc && node tools/examples.mjs check storefront",
+    "check:docs": "node tools/check-docs.mjs",
+    "check:contract": "node tools/check-openapi.mjs",
+    "check:dependencies": "npm audit --audit-level=high",
+    "generate:site-api": "node tools/generate-site-api.mjs",
+    "dev": "wrangler dev",
+    "demo": "node tools/demo-preview.mjs",
+    "export": "node tools/export-storefront.mjs",
+    "deploy": "npm run check && wrangler deploy",
+    "deploy:local": "node tools/worker.mjs deploy",
+    "preview:deploy": "node tools/worker.mjs preview",
+    "preview:remove": "node tools/worker.mjs remove"
+  },
+  "browserslist": [
+    "baseline 2025 with downstream"
+  ],
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261203.1",
+    "typescript": "7.0.2",
+    "wrangler": "4.171.0"
+  },
+  "overrides": {
+    "sharp": "0.35.6",
+    "miniflare": {
+      "ws": "8.23.1"
+    }
+  }
+}

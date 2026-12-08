@@ -1,0 +1,20 @@
+{
+  "name": "static",
+  "description": "Lightweight static/brochure Cloudflare Worker site using createStaticSiteWorker",
+  "copy": [
+    { "from": "templates/shared", "to": "" },
+    { "from": "templates/static/files", "to": "" },
+    { "from": "static-starter/src", "to": "src" },
+    { "from": "static-starter/public", "to": "public" },
+    { "from": "starter/github/worker.mjs", "to": "tools/worker.mjs" },
+    { "from": "starter/github/preview.yml", "to": ".github/workflows/preview.yml" },
+    { "from": "starter/github/preview.mjs", "to": ".github/preview/preview.mjs" },
+    { "from": "tools/lint.mjs", "to": "tools/lint.mjs" },
+    { "from": "tools/sync-sdk.mjs", "to": "tools/sync-sdk.mjs" },
+    { "from": "reai/client", "to": "reai/client" },
+    { "from": "reai/sdk", "to": "reai/sdk" }
+  ],
+  "replace": [
+    { "file": "src/worker.js", "from": "../../reai/", "to": "../reai/" }
+  ]
+}

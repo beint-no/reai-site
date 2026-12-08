@@ -1,0 +1,31 @@
+{
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "test-reai-static",
+  "main": "./src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "observability": {
+    "enabled": true
+  },
+  "build": {
+    "command": "node tools/lint.mjs"
+  },
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "not_found_handling": "404-page",
+    "html_handling": "drop-trailing-slash",
+    "run_worker_first": true
+  },
+  "vars": {
+    "REAI_API_BASE_URL": "https://app.reai.no"
+  },
+  "previews": {
+    "vars": {
+      "REAI_API_BASE_URL": "https://app.reai.no",
+      "REAI_MANAGED_PREVIEWS": "true",
+      "REAI_PREVIEW_API_BASE_URL": "https://app.reai.no",
+      "CHECKOUT_ENABLED": "false"
+    }
+  }
+}
