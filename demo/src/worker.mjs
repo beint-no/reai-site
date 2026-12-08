@@ -1,6 +1,7 @@
 // @ts-check
 /** @typedef {{ REAI_SITE_CREDENTIAL?: string, REAI_API_BASE_URL?: string, DEMO_MARKET?: string, DEMO_CHECKOUT_ENABLED?: string, CHECKOUT_ENABLED?: string, DEMO_PAYMENT_MODE?: string, DEMO_MERCHANT_NAME?: string, DEMO_MERCHANT_ORG_NUMBER?: string, DEMO_PREVIEW?: string, TURNSTILE_SECRET_KEY?: string, NEWSLETTER_RATE_LIMIT?: { limit(options: { key: string }): Promise<{ success: boolean }> }, ASSETS: Fetcher }} DemoEnv */
 import { ReaiSiteClient } from "../../reai/client/index.mjs";
+import { selectMarket, validateNewsletterPayload } from "../../reai/sdk/index.mjs";
 import { storeContent as starterContent } from "../../templates/storefront/src/store-content.js";
 import starter from "../../templates/storefront/src/worker.js";
 import { humanCheckFailed } from "../../templates/storefront/src/turnstile.js";
@@ -439,12 +440,8 @@ async function handleDemo(request, env, ctx, url) {
         } catch (e) {
           return response({ error: "Invalid signup" }, e.status || 400, true);
         }
-        if (
-          typeof body?.email !== "string" ||
-          body.email.length > 254 ||
-          !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email) ||
-          body.consent !== true
-        )
+        const newsletterPayload = validateNewsletterPayload(body);
+        if (!newsletterPayload)
           return response(
             { error: "Valid email and explicit consent required" },
             400,
@@ -461,8 +458,7 @@ async function handleDemo(request, env, ctx, url) {
           return response({ error: "Signup verification failed" }, 403, true);
         // Only a passed Turnstile check vouches for a person; otherwise ReAI asks the address to confirm by email.
         const result = await client.subscribeNewsletter({
-          email: body.email.trim(),
-          consent: true,
+          ...newsletterPayload,
           ...(env.TURNSTILE_SECRET_KEY ? { humanVerified: true } : {}),
         });
         if (!result.response.ok)
@@ -479,10 +475,7 @@ async function handleDemo(request, env, ctx, url) {
         env.REAI_SITE_CREDENTIAL,
       );
       const site = await getCachedSite(client, cachePrefix, ctx);
-      const selected =
-        site.markets?.find((m) => m.handle === env.DEMO_MARKET) ||
-        site.markets?.find((m) => m.default) ||
-        site.markets?.[0];
+      const selected = selectMarket(site.markets || [], { requested: env.DEMO_MARKET });
       if (!selected)
         throw Object.assign(new Error("Market not configured"), {
           status: 503,
@@ -490,7 +483,8 @@ async function handleDemo(request, env, ctx, url) {
       const requestedLanguage = locale.startsWith("en") ? "en" : "nb";
       locale =
         selected.locales?.find((l) => l.startsWith(requestedLanguage)) ||
-        selected.defaultLocale;
+        selected.defaultLocale ||
+        locale;
       context = { ...context, locale };
       const delivery = { market: selected.handle, locale };
       if (path === "/reai/checkout/start") {

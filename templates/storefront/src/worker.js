@@ -11,6 +11,8 @@ import {
   sanitizeAnalyticsBatch,
   searchCatalog,
   unwrapSiteDelivery,
+  validateNewsletterPayload,
+  validateStockSubscribePayload,
 } from "../../../reai/sdk/index.mjs";
 import { storeContent } from "./store-content.js";
 import { language, ui } from "./ui-copy.js";
@@ -1044,17 +1046,13 @@ async function handle(request, env, url, ctx) {
           return json({ error: "Please wait a moment before signing up again" }, 429);
       }
       const body = await readBoundedJson(request, 4096);
-      if (
-        typeof body?.email !== "string" ||
-        body.email.length > 254 ||
-        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email.trim()) ||
-        body.consent !== true ||
-        (body.name != null &&
-          (typeof body.name !== "string" || body.name.length > 75)) ||
-        (body.locale != null &&
-          (typeof body.locale !== "string" || body.locale.length > 35)) ||
-        (stock && !UUID.test(body.variantId))
-      )
+      const localeInvalid =
+        body?.locale != null &&
+        (typeof body.locale !== "string" || body.locale.length > 35);
+      const payload = stock
+        ? validateStockSubscribePayload(body)
+        : validateNewsletterPayload(body);
+      if (!payload || localeInvalid)
         return json(
           { error: "Valid email and explicit consent required" },
           400,
@@ -1069,17 +1067,13 @@ async function handle(request, env, url, ctx) {
         )
       )
         return json({ error: "Signup verification failed" }, 403);
-      const input = {
-        email: body.email.trim(),
-        consent: true,
-        ...(body.name?.trim() ? { name: body.name.trim() } : {}),
-        ...(body.locale ? { locale: body.locale } : {}),
-      };
+      const locale = body.locale ? { locale: body.locale } : {};
       // Only a passed Turnstile check vouches for a person; otherwise ReAI asks the address to confirm by email.
       const result = await (stock
-        ? client.subscribeStock({ ...input, variantId: body.variantId })
+        ? client.subscribeStock({ .../** @type {any} */ (payload), ...locale })
         : client.subscribeNewsletter({
-            ...input,
+            .../** @type {any} */ (payload),
+            ...locale,
             ...(env.TURNSTILE_SECRET_KEY ? { humanVerified: true } : {}),
           }));
       if (!result.response.ok)
