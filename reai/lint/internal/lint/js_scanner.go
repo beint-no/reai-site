@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-var esmRelativeImportRe = regexp.MustCompile(`(?m)^[ \t]*(?:import|export)\b[^;\n]*?\bfrom[ \t]*["'](\.\.?/[^"'?#\n]+)["']|^[ \t]*import[ \t]*["'](\.\.?/[^"'?#\n]+)["']`)
+var esmRelativeImportRe = regexp.MustCompile(`(?m)^[ \t]*(?:import|export)\b[^;\n{]*(?:\{[^};]*\}[ \t]*)?\bfrom[ \t]*["'](\.\.?/[^"'?#\n]+)["']|^[ \t]*import[ \t]*["'](\.\.?/[^"'?#\n]+)["']`)
 
 func checkJSLocalImports(repo *RepoContext, f SourceFile, dirCache map[string]map[string]bool, out []Finding) []Finding {
 	if repo.AbsPath == "" {

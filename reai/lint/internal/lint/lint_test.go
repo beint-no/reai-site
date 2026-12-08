@@ -1039,3 +1039,47 @@ func TestNoEmptyWebAssets(t *testing.T) {
 		t.Fatalf("unexpected finding files: %+v", findings)
 	}
 }
+
+func TestV28LinterHardening(t *testing.T) {
+	dir := t.TempDir()
+	write := func(rel, body string) {
+		t.Helper()
+		p := filepath.Join(dir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("src/worker.js", "import {\n  helper,\n} from \"./missing-multiline.mjs\";\nconst k = \"site_live_abcdefghijklmnop1234\";\nexport default { fetch() { return new Response(k + helper); } };\n")
+	write("public/app.js", "const p = \"site_preview_abcdefghijklmnop1234\";\n")
+
+	hub, err := DiscoverSingleRepo(dir, DefaultPolicy())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]int{}
+	for _, f := range Run(hub, Options{}) {
+		got[f.Rule]++
+	}
+	if got["js/local-import-exists"] != 1 {
+		t.Errorf("expected multiline import to trigger js/local-import-exists, got %d", got["js/local-import-exists"])
+	}
+	if got["worker/no-leaked-secrets"] != 2 {
+		t.Errorf("expected site_live_ and site_preview_ to trigger worker/no-leaked-secrets twice, got %d", got["worker/no-leaked-secrets"])
+	}
+
+	hubTmp := t.TempDir()
+	goModPath := filepath.Join(hubTmp, "customer-sites", "resources", "reai-site", "reai", "lint", "go.mod")
+	if err := os.MkdirAll(filepath.Dir(goModPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(goModPath, []byte("module example\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	found, err := FindHubRoot(filepath.Join(hubTmp, "customer-sites", "resources", "reai-site"))
+	if err != nil || found != filepath.Join(hubTmp, "customer-sites") {
+		t.Errorf("FindHubRoot failed for resources/reai-site layout: found=%q err=%v", found, err)
+	}
+}

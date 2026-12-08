@@ -17,7 +17,7 @@ export default createStaticSiteWorker({
   contentSecurityPolicy: DEFAULT_STATIC_CSP,
   async beforeRequest({ request, env, url }) {
     if (url.pathname === "/api/newsletter" && request.method === "POST") {
-      if (!isSameOriginRequest(request, url)) {
+      if (!isSameOriginRequest(request)) {
         return jsonResponse({ error: "Invalid origin" }, { url, status: 403, cacheControl: "no-store" });
       }
       const { site } = createReaiClients(env);
@@ -44,13 +44,21 @@ export default createStaticSiteWorker({
           return jsonResponse({ error: "Signup verification failed" }, { url, status: 403, cacheControl: "no-store" });
         }
       }
-      await unwrapSiteDelivery(
-        site.subscribeNewsletter({
-          ...payload,
-          ...(typeof body?.locale === "string" && body.locale.trim() ? { locale: body.locale.trim() } : {}),
-          ...(env.TURNSTILE_SECRET_KEY ? { humanVerified: true } : {}),
-        }),
-      );
+      try {
+        await unwrapSiteDelivery(
+          site.subscribeNewsletter({
+            ...payload,
+            ...(typeof body?.locale === "string" && body.locale.trim() ? { locale: body.locale.trim() } : {}),
+            ...(env.TURNSTILE_SECRET_KEY ? { humanVerified: true } : {}),
+          }),
+        );
+      } catch (error) {
+        console.error("Newsletter subscription failed", error);
+        return jsonResponse(
+          { error: "Newsletter signup is temporarily unavailable" },
+          { url, status: 503, cacheControl: "no-store" },
+        );
+      }
       return jsonResponse({ accepted: true }, { url, status: 200, cacheControl: "no-store" });
     }
     return null;

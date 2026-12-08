@@ -4,6 +4,7 @@ export {
   ReaiPublicApiClient,
   ReaiPublicApiError,
   createPublicApiClientFromEnv,
+  timingSafeEqual,
   verifyWebhookHmac,
 } from "./worker/public-api.mjs";
 export {

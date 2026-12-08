@@ -13,7 +13,7 @@
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
@@ -124,6 +124,34 @@ try {
   const archivePath = path.join(tmpDir, archiveName);
   writeFileSync(archivePath, archiveBytes);
   execFileSync("tar", ["-xzf", archivePath, "-C", targetDir]);
+
+  // Prune stale files under reai/client and reai/sdk that are no longer in the manifest.
+  const manifestPath = path.join(targetDir, "reai", "sdk", "manifest.json");
+  if (existsSync(manifestPath)) {
+    const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+    const allowed = new Set([
+      ...Object.keys(manifest?.files || {}),
+      "reai/sdk/manifest.json",
+    ]);
+    /** @param {string} absDir */
+    const prune = (absDir) => {
+      if (!existsSync(absDir)) return;
+      for (const entry of readdirSync(absDir)) {
+        const abs = path.join(absDir, entry);
+        const st = statSync(abs);
+        if (st.isDirectory()) {
+          prune(abs);
+          if (readdirSync(abs).length === 0) rmSync(abs, { recursive: true, force: true });
+        } else if (st.isFile()) {
+          const rel = path.relative(targetDir, abs).split(path.sep).join("/");
+          if (!allowed.has(rel)) rmSync(abs, { force: true });
+        }
+      }
+    };
+    prune(path.join(targetDir, "reai", "client"));
+    prune(path.join(targetDir, "reai", "sdk"));
+  }
+
   process.stdout.write(`Installed @reai/site-sdk v${version} into ${targetDir} (sha256=${actualSha})\n`);
 } finally {
   rmSync(tmpDir, { recursive: true, force: true });

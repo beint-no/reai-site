@@ -83,15 +83,28 @@ export function handleWorkersDevRobots(request) {
 }
 
 /**
+ * Normalize a URL, string, or Request into a URL instance.
+ * @param {URL | string | Request} input
+ * @returns {URL}
+ */
+function toUrl(input) {
+  if (input instanceof URL) return input;
+  if (typeof Request !== "undefined" && input instanceof Request) {
+    return new URL(input.url);
+  }
+  return new URL(input);
+}
+
+/**
  * Add Strict-Transport-Security to an HTTPS response when not already present.
  * Leaves non-HTTPS responses and responses that already set HSTS untouched.
  * @param {Response} response
- * @param {URL | string} urlOrString
+ * @param {URL | string | Request} urlOrRequest
  * @param {string} [hsts="max-age=31536000"]
  * @returns {Response}
  */
-export function withHsts(response, urlOrString, hsts = "max-age=31536000") {
-  const url = urlOrString instanceof URL ? urlOrString : new URL(urlOrString);
+export function withHsts(response, urlOrRequest, hsts = "max-age=31536000") {
+  const url = toUrl(urlOrRequest);
   if (url.protocol !== "https:" || response.headers.has("Strict-Transport-Security")) {
     return response;
   }
@@ -110,7 +123,7 @@ export function withHsts(response, urlOrString, hsts = "max-age=31536000") {
  * Existing response headers are preserved unless overwrite is true; X-Robots-Tag on *.workers.dev
  * is always enforced.
  * @param {Response} response
- * @param {URL | string} urlOrString
+ * @param {URL | string | Request} urlOrRequest
  * @param {{
  *   csp?: string,
  *   applyDefaultCsp?: boolean,
@@ -122,8 +135,8 @@ export function withHsts(response, urlOrString, hsts = "max-age=31536000") {
  * }} [options]
  * @returns {Response}
  */
-export function finalizeResponse(response, urlOrString, options = {}) {
-  const url = urlOrString instanceof URL ? urlOrString : new URL(urlOrString);
+export function finalizeResponse(response, urlOrRequest, options = {}) {
+  const url = toUrl(urlOrRequest);
   const headers = new Headers(response.headers);
   const set = (name, value) => {
     if (options.overwrite || !headers.has(name)) {

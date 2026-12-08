@@ -30,6 +30,32 @@ export function parseListHandles(raw, maxHandles = 50) {
 }
 
 /**
+ * Stream-read a request body as UTF-8 while enforcing a strict byte limit.
+ * Returns `null` when the body exceeds `maxBytes`.
+ * @param {Request} request
+ * @param {number} maxBytes
+ * @returns {Promise<string | null>}
+ */
+async function readBoundedText(request, maxBytes) {
+  const reader = request.body?.getReader();
+  if (!reader) return "";
+  const decoder = new TextDecoder();
+  let text = "";
+  let bytes = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    bytes += value.byteLength;
+    if (bytes > maxBytes) {
+      await reader.cancel();
+      return null;
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+  return text + decoder.decode();
+}
+
+/**
  * Read and parse a bounded newsletter or back-in-stock signup request body
  * (either `application/x-www-form-urlencoded` or JSON).
  * @param {Request} request
@@ -43,13 +69,14 @@ export async function parseSubscribeBody(request, maxBytes = 4096) {
   const formPost = Boolean(
     request.headers.get("Content-Type")?.includes("application/x-www-form-urlencoded"),
   );
+  /** @type {string | null} */
   let text;
   try {
-    text = await request.text();
+    text = await readBoundedText(request, maxBytes);
   } catch {
     return { ok: false, error: "invalid_json", formPost };
   }
-  if (text.length > maxBytes) {
+  if (text === null) {
     return { ok: false, error: "too_large", formPost };
   }
   if (formPost) {

@@ -89,6 +89,19 @@ function timingSafeEqualBytes(a, b) {
 }
 
 /**
+ * Constant-time comparison for bearer tokens, session secrets, or raw byte digests.
+ * @param {string | Uint8Array} a
+ * @param {string | Uint8Array} b
+ * @returns {boolean}
+ */
+export function timingSafeEqual(a, b) {
+  const enc = new TextEncoder();
+  const ab = typeof a === "string" ? enc.encode(a) : a;
+  const bb = typeof b === "string" ? enc.encode(b) : b;
+  return timingSafeEqualBytes(ab, bb);
+}
+
+/**
  * Verify an HMAC-SHA256 webhook signature using Web Crypto (works natively in Cloudflare Workers & Node 26+).
  * @param {{ payload: string | Uint8Array, secret: string, signatureHex: string }} options
  * @returns {Promise<boolean>}
@@ -229,12 +242,15 @@ export class ReaiPublicApiClient {
         });
       } catch (err) {
         if (attempt < maxAttempts && !options.signal?.aborted) {
+          await new Promise((resolve) => setTimeout(resolve, 150 * attempt));
           continue;
         }
         throw err;
       }
 
       if ((response.status === 429 || response.status >= 500) && attempt < maxAttempts) {
+        await response.body?.cancel().catch(() => undefined);
+        await new Promise((resolve) => setTimeout(resolve, 150 * attempt));
         continue;
       }
 

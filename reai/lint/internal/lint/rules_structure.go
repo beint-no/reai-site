@@ -53,7 +53,7 @@ func structureRules() []Rule {
 					Severity: SeverityError,
 					Repo:     repo.Name,
 					Message:  "Site API repository is missing the canonical client at reai/client/index.mjs",
-					Hint:     "install @reai/site-sdk v2+ (`node tools/sync-sdk.mjs --version 2.0.0`) so the generated Site API client lives at reai/client/index.mjs",
+					Hint:     "install @reai/site-sdk (`npm run sync:sdk` or `node tools/sync-sdk.mjs`) so the generated Site API client lives at reai/client/index.mjs",
 				}}
 			},
 		},
@@ -74,7 +74,7 @@ func structureRules() []Rule {
 							Repo:     repo.Name,
 							File:     legacy,
 							Message:  fmt.Sprintf("legacy shared library directory %q must be migrated to reai/", legacy),
-							Hint:     "run `node tools/sync-sdk.mjs --version 2.0.0`, update imports to `reai/sdk/index.mjs` / `reai/client/index.mjs`, and remove `packages/reai-site-*`",
+							Hint:     "run `npm run sync:sdk` (or `node tools/sync-sdk.mjs`), update imports to `reai/sdk/index.mjs` / `reai/client/index.mjs`, and remove `packages/reai-site-*`",
 						})
 					}
 				}

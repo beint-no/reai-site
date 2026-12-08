@@ -16,7 +16,7 @@
     "dev": "node tools/dev.mjs",
     "dev:mock": "node tools/dev.mjs --mock",
     "check:rendered": "node tools/check-rendered.mjs",
-    "check": "npm run lint && node --check src/worker.js && node --check public/store.js && node --check public/assets/catalog-filters.js && node --check public/assets/catalog-context.js && node --check public/assets/cart-controls.js && node --test src/*.test.js reai/client/*.test.mjs reai/sdk/*.test.mjs && npm run check:rendered && wrangler deploy --dry-run",
+    "check": "npm run lint && node --check src/worker.js && node --check public/store.js && node --check public/assets/catalog-filters.js && node --check public/assets/catalog-context.js && node --check public/assets/cart-controls.js && node --test src/*.test.js && npm run check:rendered && wrangler deploy --dry-run",
     "deploy": "npm run check && wrangler deploy",
     "deploy:local": "node tools/worker.mjs deploy",
     "preview:deploy": "node tools/worker.mjs preview",

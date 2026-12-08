@@ -12,33 +12,41 @@ import {
   DEFAULT_STATIC_CSP,
   applySecurityHeaders,
   createReaiClients,
-  finalizeResponse,
   handleCanonicalRedirect,
   handleWorkersDevRobots,
   jsonResponse,
+  timingSafeEqual,
   verifyWebhookHmac,
 } from "../../../reai/sdk/index.mjs";
 
 const CANONICAL_HOST = "";
+const MAX_WEBHOOK_BYTES = 256 * 1024;
 const STATIC_ASSET_RE =
   /\.(?:avif|css|ico|jpe?g|js|json|map|mp4|png|svg|webm|webp|woff2?)$/i;
 
 /**
- * Constant-time string comparison for bearer/session secrets.
- * @param {string} a
- * @param {string} b
- * @returns {boolean}
+ * Stream-read a bounded UTF-8 body so oversized webhook payloads cannot exhaust Worker memory.
+ * @param {Request} request
+ * @param {number} maxBytes
+ * @returns {Promise<string | null>}
  */
-function timingSafeEqualString(a, b) {
-  const enc = new TextEncoder();
-  const ab = enc.encode(a);
-  const bb = enc.encode(b);
-  if (ab.byteLength !== bb.byteLength) return false;
-  let diff = 0;
-  for (let i = 0; i < ab.byteLength; i++) {
-    diff |= (ab[i] ?? 0) ^ (bb[i] ?? 0);
+async function readBoundedText(request, maxBytes) {
+  const reader = request.body?.getReader();
+  if (!reader) return "";
+  const decoder = new TextDecoder();
+  let text = "";
+  let bytes = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    bytes += value.byteLength;
+    if (bytes > maxBytes) {
+      await reader.cancel();
+      return null;
+    }
+    text += decoder.decode(value, { stream: true });
   }
-  return diff === 0;
+  return text + decoder.decode();
 }
 
 /**
@@ -54,7 +62,7 @@ function isAuthenticatedAppRequest(request, env) {
   if (!expected) return false;
   const auth = request.headers.get("authorization") || "";
   if (!auth.startsWith("Bearer ")) return false;
-  return timingSafeEqualString(auth.slice("Bearer ".length).trim(), expected);
+  return timingSafeEqual(auth.slice("Bearer ".length).trim(), expected);
 }
 
 export default {
@@ -64,18 +72,20 @@ export default {
    */
   async fetch(request, env) {
     const url = new URL(request.url);
+    const canonicalHost =
+      CANONICAL_HOST ||
+      (typeof env["REAI_CANONICAL_HOST"] === "string" ? env["REAI_CANONICAL_HOST"].trim() : "");
 
-    if (CANONICAL_HOST) {
-      const redirect = handleCanonicalRedirect(request, { canonicalHost: CANONICAL_HOST, status: 301 });
+    if (canonicalHost) {
+      const redirect = handleCanonicalRedirect(request, { canonicalHost, status: 301 });
       if (redirect) return redirect;
     }
 
     const robots = handleWorkersDevRobots(request);
     if (robots) return robots;
 
-    const { site, publicApi } = createReaiClients(env);
-
     if (url.pathname === "/api/health" && request.method === "GET") {
+      const { site, publicApi } = createReaiClients(env);
       return jsonResponse(
         {
           ok: true,
@@ -94,7 +104,13 @@ export default {
           { url, status: 503, cacheControl: "no-store", csp: DEFAULT_STATIC_CSP },
         );
       }
-      const payload = await request.text();
+      const payload = await readBoundedText(request, MAX_WEBHOOK_BYTES);
+      if (payload === null) {
+        return jsonResponse(
+          { error: "Webhook payload too large" },
+          { url, status: 413, cacheControl: "no-store", csp: DEFAULT_STATIC_CSP },
+        );
+      }
       const rawSig = request.headers.get("x-reai-signature") || "";
       const signatureHex = rawSig.replace(/^sha256=/i, "").trim();
       const ok = signatureHex ? await verifyWebhookHmac({ payload, secret, signatureHex }) : false;
@@ -117,6 +133,7 @@ export default {
           { url, status: 401, cacheControl: "no-store", csp: DEFAULT_STATIC_CSP },
         );
       }
+      const { publicApi } = createReaiClients(env);
       if (!publicApi) {
         return jsonResponse(
           { error: "REAI_API_TOKEN is not configured" },
@@ -140,14 +157,10 @@ export default {
           : "public, max-age=300, stale-while-revalidate=3600"
         : "no-store",
     );
-    return finalizeResponse(
-      new Response(assetResponse.body, {
-        status: assetResponse.status,
-        statusText: assetResponse.statusText,
-        headers,
-      }),
-      url,
-      { csp: DEFAULT_STATIC_CSP },
-    );
+    return new Response(assetResponse.body, {
+      status: assetResponse.status,
+      statusText: assetResponse.statusText,
+      headers,
+    });
   },
 };

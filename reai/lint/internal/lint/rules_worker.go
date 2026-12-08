@@ -15,7 +15,7 @@ var (
 	directSiteAPIFetch    = regexp.MustCompile(`fetch\s*\([^)]*/site/v1/`)
 	directPublicAPIFetch  = regexp.MustCompile(`fetch\s*\([^)]*(?:app\.reai\.no/api/|["']/api/["']\s*\+)`)
 	externalHTTPSFetchRe  = regexp.MustCompile(`\bfetch\s*\(\s*["'` + "`" + `]https://`)
-	leakedSecretTokenRe   = regexp.MustCompile(`reai_site_[A-Za-z0-9_-]{16,}|-----BEGIN [A-Z ]*PRIVATE KEY-----`)
+	leakedSecretTokenRe   = regexp.MustCompile(`(?:reai_site|site_live|site_preview)_[A-Za-z0-9_-]{16,}|-----BEGIN [A-Z ]*PRIVATE KEY-----`)
 	browserSecretRefRe    = regexp.MustCompile(`\b(?:REAI_API_TOKEN|REAI_SITE_CREDENTIAL|REAI_SITE_TOKEN)\b|https://app\.reai\.no/api/`)
 	cachedPublicAPIRe     = regexp.MustCompile(`(?i)caches\.default\.put\s*\([^)]*(?:/api/|invoice|subscription|customer)`)
 	errorStackLeakRe      = regexp.MustCompile(`\b(?:error|err)\.stack\b`)
@@ -353,7 +353,10 @@ func workerRules() []Rule {
 				var out []Finding
 				check := func(files []SourceFile) {
 					for _, f := range files {
-						if !strings.Contains(f.Content, "reai_site_") && !strings.Contains(f.Content, "PRIVATE KEY-----") {
+						if !strings.Contains(f.Content, "reai_site_") &&
+							!strings.Contains(f.Content, "site_live_") &&
+							!strings.Contains(f.Content, "site_preview_") &&
+							!strings.Contains(f.Content, "PRIVATE KEY-----") {
 							continue
 						}
 						if leakedSecretTokenRe.MatchString(f.Content) {

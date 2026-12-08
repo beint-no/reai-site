@@ -69,7 +69,7 @@ function renderHtmlValue(value) {
  * @returns {string}
  */
 export function escapeJsonLd(value) {
-  return JSON.stringify(value)
+  return (JSON.stringify(value) ?? "null")
     .replace(/</g, "\\u003c")
     .replace(/>/g, "\\u003e")
     .replace(/&/g, "\\u0026")

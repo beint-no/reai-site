@@ -54,6 +54,7 @@ import {
   selectDestination,
   selectMarket,
   stripPathPrefix,
+  timingSafeEqual,
   tokenizeSearchQuery,
   unwrapSiteDelivery,
   validateNewsletterPayload,
@@ -1011,4 +1012,54 @@ test("subscribe helpers parse JSON/form payloads and validate newsletter and sto
     validateStockSubscribePayload({ variantId: "not-a-uuid", email: "buyer@aiak.no", consent: true }),
     null,
   );
+});
+
+test("v2.8.0 hardening: Request inputs, env.REAI_CANONICAL_HOST, bounded subscribe body, 304 guard, escapeJsonLd(undefined), timingSafeEqual", async () => {
+  const req = new Request("https://demo.respiro.workers.dev/hello");
+  const finalized = finalizeResponse(new Response("ok"), req);
+  assert.equal(finalized.headers.get("Strict-Transport-Security"), "max-age=31536000; includeSubDomains");
+  assert.equal(finalized.headers.get("X-Robots-Tag"), "noindex, nofollow");
+  const hstsReq = withHsts(new Response("ok"), new Request("https://example.no/"));
+  assert.equal(hstsReq.headers.get("Strict-Transport-Security"), "max-age=31536000");
+
+  const staticWorker = createStaticSiteWorker();
+  const redirectRes = await staticWorker.fetch(
+    new Request("https://www.example.no/about?x=1"),
+    {
+      REAI_CANONICAL_HOST: "example.no",
+      ASSETS: { fetch: async () => new Response("nope", { status: 200 }) },
+    },
+    {},
+  );
+  assert.equal(redirectRes.status, 301);
+  assert.equal(redirectRes.headers.get("Location"), "https://example.no/about?x=1");
+
+  const oversized = new Request("https://example.no/api/newsletter", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: "a@b.no", consent: true, pad: "x".repeat(200) }),
+  });
+  const tooLarge = await parseSubscribeBody(oversized, 64);
+  assert.deepEqual(tooLarge, { ok: false, error: "too_large", formPost: false });
+
+  const mem = new Map();
+  const cache = /** @type {any} */ ({
+    match: async (/** @type {Request} */ r) => mem.get(r.url)?.clone(),
+    put: async (/** @type {Request} */ r, /** @type {Response} */ res) => mem.set(r.url, res.clone()),
+  });
+  const isolated = createIsolatedSiteCache({
+    origin: "https://example.no",
+    apiBaseUrl: "https://app.reai.no",
+    credential: "cred-1",
+    cache,
+  });
+  await assert.rejects(
+    () => isolated.getOrFetch("site", async () => ({ status: 304, etag: '"e1"' })),
+    /HTTP 304/,
+  );
+
+  assert.equal(escapeJsonLd(undefined), "null");
+  assert.equal(timingSafeEqual("secret-token", "secret-token"), true);
+  assert.equal(timingSafeEqual("secret-token", "secret-tokeN"), false);
+  assert.equal(timingSafeEqual("short", "longer"), false);
 });
