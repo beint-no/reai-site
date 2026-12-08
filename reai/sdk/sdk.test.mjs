@@ -40,6 +40,7 @@ import {
   jsonResponse,
   loadVariantAvailability,
   mount,
+  normalizePathPrefix,
   parseCheckoutLines,
   rawHtml,
   readBoundedJson,
@@ -48,11 +49,15 @@ import {
   sanitizeAnalyticsBatch,
   searchCatalog,
   searchItems,
+  selectDestination,
+  selectMarket,
+  stripPathPrefix,
   tokenizeSearchQuery,
   unwrapSiteDelivery,
   verifyTurnstileToken,
   verifyWebhookHmac,
   withAssetHeaders,
+  withHsts,
 } from "./index.mjs";
 
 test("SDK exports package metadata", () => {
@@ -901,4 +906,61 @@ test("JSON-LD helpers build schema.org payloads and escape </script>", () => {
   assert.match(rendered, /^<head><script type="application\/ld\+json">.*<\/script><\/head>$/);
   assert.equal(rendered.includes("</script><img"), false);
   assert.equal(rendered.includes("\\u003c/script\\u003e"), true);
+});
+
+test("markets helpers normalize/strip locale prefixes and resolve markets + delivery countries", () => {
+  assert.equal(normalizePathPrefix(""), "");
+  assert.equal(normalizePathPrefix("/"), "");
+  assert.equal(normalizePathPrefix("/nb"), "/nb");
+  assert.throws(() => normalizePathPrefix("nb"), TypeError);
+  assert.throws(() => normalizePathPrefix("/nb/"), TypeError);
+  assert.throws(() => normalizePathPrefix("/nb?x=1"), TypeError);
+
+  assert.equal(stripPathPrefix("/products/shoe", ""), "/products/shoe");
+  assert.equal(stripPathPrefix("/nb", "/nb"), "/");
+  assert.equal(stripPathPrefix("/nb/products/shoe", "/nb"), "/products/shoe");
+  assert.equal(stripPathPrefix("/en/products/shoe", "/nb"), null);
+
+  const markets = [
+    { handle: "norway", countries: ["NO"], default: true },
+    { handle: "eu", countries: ["DE", "SE", "DK"] },
+  ];
+  assert.equal(selectMarket(markets, { requested: "eu", country: "NO" })?.handle, "eu");
+  assert.equal(selectMarket(markets, { saved: "eu", country: "NO" })?.handle, "eu");
+  assert.equal(selectMarket(markets, { country: "SE" })?.handle, "eu");
+  assert.equal(selectMarket(markets, { country: "US" })?.handle, "norway");
+
+  assert.deepEqual(
+    selectDestination(markets, { saved: "eu", savedCountry: "SE", country: "DE" }),
+    { market: markets[1], country: "SE" },
+  );
+  assert.deepEqual(
+    selectDestination(markets, { country: "DK" }),
+    { market: markets[1], country: "DK" },
+  );
+});
+
+test("withHsts sets HSTS only on HTTPS responses without overriding existing headers", () => {
+  const httpRes = withHsts(new Response("ok"), "http://example.com/");
+  assert.equal(httpRes.headers.get("Strict-Transport-Security"), null);
+
+  const httpsRes = withHsts(new Response("ok"), "https://example.com/");
+  assert.equal(httpsRes.headers.get("Strict-Transport-Security"), "max-age=31536000");
+
+  const existing = withHsts(
+    new Response("ok", { headers: { "Strict-Transport-Security": "max-age=60" } }),
+    "https://example.com/",
+  );
+  assert.equal(existing.headers.get("Strict-Transport-Security"), "max-age=60");
+});
+
+test("sanitizeAnalyticsBatch rejects whitespace in event path", () => {
+  const validId = "11111111-1111-4111-8111-111111111111";
+  const validSession = "22222222-2222-4222-8222-222222222222";
+  assert.equal(
+    sanitizeAnalyticsBatch({
+      events: [{ id: validId, sessionId: validSession, kind: "page_view", path: "/bad path" }],
+    }),
+    null,
+  );
 });

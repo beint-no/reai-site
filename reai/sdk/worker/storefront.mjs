@@ -164,10 +164,8 @@ export function sanitizeAnalyticsBatch(body) {
       !UUID_RE.test(event.sessionId) ||
       !ANALYTICS_KINDS.has(event.kind) ||
       typeof event.path !== "string" ||
-      !event.path.startsWith("/") ||
       event.path.length > 500 ||
-      event.path.includes("?") ||
-      event.path.includes("#")
+      !/^\/[^?#\s]*$/.test(event.path)
     ) {
       return null;
     }
