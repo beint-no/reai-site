@@ -35,6 +35,14 @@ func activeMainWranglers(repo *RepoContext) []WranglerConfig {
 	return out
 }
 
+func usesSdkSecurityHelper(lower string) bool {
+	return strings.Contains(lower, "applysecurityheaders") ||
+		strings.Contains(lower, "finalizeresponse") ||
+		strings.Contains(lower, "createstaticsiteworker") ||
+		strings.Contains(lower, "htmlresponse") ||
+		strings.Contains(lower, "jsonresponse")
+}
+
 func workerRules() []Rule {
 	return []Rule{
 		{
@@ -42,12 +50,17 @@ func workerRules() []Rule {
 			Severity:    SeverityError,
 			Description: "Every Worker must set Strict-Transport-Security on HTTPS responses",
 			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
-				if len(repo.WorkerSources) == 0 {
+				if len(repo.WorkerSources) == 0 || repo.SiteWorkerCode() == "" {
 					return nil
+				}
+				hasHsts := func(code string) bool {
+					return strings.Contains(code, "strict-transport-security") ||
+						strings.Contains(code, "withhsts") ||
+						usesSdkSecurityHelper(code)
 				}
 				active := activeMainWranglers(repo)
 				if len(active) == 0 {
-					if !strings.Contains(repo.AllWorkerCodeLower(), "strict-transport-security") {
+					if !hasHsts(repo.SiteWorkerCodeLower()) {
 						return []Finding{{
 							Rule:     "worker/hsts",
 							Severity: SeverityError,
@@ -60,8 +73,8 @@ func workerRules() []Rule {
 				}
 				var out []Finding
 				for _, w := range active {
-					code := repo.ActiveWorkerCodeLower(w)
-					if !strings.Contains(code, "strict-transport-security") {
+					code := repo.ActiveSiteWorkerCodeLower(w)
+					if !hasHsts(code) {
 						out = append(out, Finding{
 							Rule:     "worker/hsts",
 							Severity: SeverityError,
@@ -80,7 +93,7 @@ func workerRules() []Rule {
 			Severity:    SeverityError,
 			Description: "Workers with workers_dev enabled must guard *.workers.dev with X-Robots-Tag noindex",
 			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
-				if len(repo.WorkerSources) == 0 {
+				if len(repo.WorkerSources) == 0 || repo.SiteWorkerCode() == "" {
 					return nil
 				}
 				var guarded []WranglerConfig
@@ -93,6 +106,9 @@ func workerRules() []Rule {
 					return nil
 				}
 				checkCode := func(code string) bool {
+					if usesSdkSecurityHelper(code) || strings.Contains(code, "handleworkersdevrobots") {
+						return true
+					}
 					hasHeader := strings.Contains(code, "x-robots-tag") && strings.Contains(code, "noindex")
 					hasHostCheck := strings.Contains(code, ".workers.dev") ||
 						strings.Contains(code, "workers.dev") ||
@@ -102,7 +118,7 @@ func workerRules() []Rule {
 				var out []Finding
 				seen := map[string]bool{}
 				for _, w := range guarded {
-					code := repo.ActiveWorkerCodeLower(w)
+					code := repo.ActiveSiteWorkerCodeLower(w)
 					if !checkCode(code) {
 						key := w.Main + "|" + w.RelPath
 						if seen[key] {
@@ -154,8 +170,13 @@ func workerRules() []Rule {
 				if len(dualDomains) == 0 {
 					return nil
 				}
-				code := repo.AllWorkerCodeLower()
-				hasRedirect := strings.Contains(code, "www.") || strings.Contains(code, "canonicalhost") || strings.Contains(code, "canonical_host") || strings.Contains(code, "canonicalorigin")
+				code := repo.SiteWorkerCodeLower()
+				hasRedirect := strings.Contains(code, "www.") ||
+					strings.Contains(code, "canonicalhost") ||
+					strings.Contains(code, "canonical_host") ||
+					strings.Contains(code, "canonicalorigin") ||
+					strings.Contains(code, "handlecanonicalredirect") ||
+					strings.Contains(code, "createstaticsiteworker")
 				if !hasRedirect {
 					return []Finding{{
 						Rule:     "worker/www-redirect",
@@ -173,7 +194,7 @@ func workerRules() []Rule {
 			Severity:    SeverityError,
 			Description: "Workers must set Content-Security-Policy, X-Content-Type-Options, Referrer-Policy, and Permissions-Policy",
 			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
-				if len(repo.WorkerSources) == 0 {
+				if len(repo.WorkerSources) == 0 || repo.SiteWorkerCode() == "" {
 					return nil
 				}
 				required := []string{
@@ -183,6 +204,9 @@ func workerRules() []Rule {
 					"permissions-policy",
 				}
 				check := func(code, file string) *Finding {
+					if usesSdkSecurityHelper(code) {
+						return nil
+					}
 					var missing []string
 					for _, h := range required {
 						if !strings.Contains(code, h) {
@@ -203,14 +227,14 @@ func workerRules() []Rule {
 				}
 				active := activeMainWranglers(repo)
 				if len(active) == 0 {
-					if f := check(repo.AllWorkerCodeLower(), ""); f != nil {
+					if f := check(repo.SiteWorkerCodeLower(), ""); f != nil {
 						return []Finding{*f}
 					}
 					return nil
 				}
 				var out []Finding
 				for _, w := range active {
-					if f := check(repo.ActiveWorkerCodeLower(w), w.Main); f != nil {
+					if f := check(repo.ActiveSiteWorkerCodeLower(w), w.Main); f != nil {
 						out = append(out, *f)
 					}
 				}
@@ -286,8 +310,11 @@ func workerRules() []Rule {
 				if !configured {
 					return nil
 				}
-				code := repo.AllWorkerCode()
-				if !strings.Contains(code, ".CHECKOUT_ENABLED") && !strings.Contains(code, `["CHECKOUT_ENABLED"]`) && !strings.Contains(code, `['CHECKOUT_ENABLED']`) {
+				code := repo.SiteWorkerCode()
+				if !strings.Contains(code, ".CHECKOUT_ENABLED") &&
+					!strings.Contains(code, `["CHECKOUT_ENABLED"]`) &&
+					!strings.Contains(code, `['CHECKOUT_ENABLED']`) &&
+					!strings.Contains(code, "isCheckoutEnabled") {
 					return []Finding{{
 						Rule:     "worker/checkout-enabled-guard",
 						Severity: SeverityError,
@@ -527,16 +554,16 @@ func workerRules() []Rule {
 			Severity:    SeverityWarn,
 			Description: "Workers with email/newsletter/stock signup forms should verify Cloudflare Turnstile server-side",
 			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
-				if len(repo.WorkerSources) == 0 {
+				if len(repo.WorkerSources) == 0 || repo.SiteWorkerCode() == "" {
 					return nil
 				}
-				code := repo.AllWorkerCode()
-				lower := repo.AllWorkerCodeLower()
+				code := repo.SiteWorkerCode()
+				lower := repo.SiteWorkerCodeLower()
 				hasEmailForm := strings.Contains(lower, "/newsletter") || strings.Contains(lower, "/stock/subscribe") || strings.Contains(lower, "subscribenewsletter")
 				if !hasEmailForm {
 					return nil
 				}
-				hasTurnstile := strings.Contains(lower, "siteverify") || strings.Contains(code, "humanCheckFailed") || strings.Contains(lower, "turnstile")
+				hasTurnstile := strings.Contains(lower, "siteverify") || strings.Contains(code, "humanCheckFailed") || strings.Contains(lower, "turnstile") || strings.Contains(lower, "verifyturnstiletoken")
 				if !hasTurnstile {
 					return []Finding{{
 						Rule:     "worker/email-form-turnstile",
@@ -656,14 +683,14 @@ func workerRules() []Rule {
 			Severity:    SeverityError,
 			Description: "Workers returning a hosted checkoutUrl must validate its origin before redirecting",
 			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
-				if len(repo.WorkerSources) == 0 {
+				if len(repo.WorkerSources) == 0 || repo.SiteWorkerCode() == "" {
 					return nil
 				}
-				code := repo.AllWorkerCode()
+				code := repo.SiteWorkerCode()
 				if !strings.Contains(code, "createCheckoutSession") || !strings.Contains(code, "checkoutUrl") {
 					return nil
 				}
-				if !(strings.Contains(code, "new URL(") && (strings.Contains(code, ".origin") || strings.Contains(code, "hostname"))) {
+				if !strings.Contains(code, "assertSafeCheckoutUrl") && !(strings.Contains(code, "new URL(") && (strings.Contains(code, ".origin") || strings.Contains(code, "hostname"))) {
 					return []Finding{{
 						Rule:     "site-api/checkout-destination-guard",
 						Severity: SeverityError,
@@ -680,14 +707,14 @@ func workerRules() []Rule {
 			Severity:    SeverityError,
 			Description: "Workers exposing /reai/analytics must suppress analytics ingestion on *.workers.dev previews",
 			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
-				if len(repo.WorkerSources) == 0 {
+				if len(repo.WorkerSources) == 0 || repo.SiteWorkerCode() == "" {
 					return nil
 				}
-				code := repo.AllWorkerCode()
+				code := repo.SiteWorkerCode()
 				if !strings.Contains(code, `"/reai/analytics"`) && !strings.Contains(code, `'/reai/analytics'`) {
 					return nil
 				}
-				if !strings.Contains(code, ".workers.dev") {
+				if !strings.Contains(code, ".workers.dev") && !strings.Contains(code, "handleAnalyticsIngest") {
 					return []Finding{{
 						Rule:     "worker/analytics-workers-dev-guard",
 						Severity: SeverityError,
@@ -726,14 +753,15 @@ func workerRules() []Rule {
 				if len(out) > 0 {
 					return out
 				}
-				code := repo.AllWorkerCode()
+				code := repo.SiteWorkerCode()
 				if !strings.Contains(code, "caches.default") || !strings.Contains(code, ".invalid/") {
 					return nil
 				}
 				hasDigest := strings.Contains(code, "crypto.subtle.digest")
 				hasOrigin := strings.Contains(code, ".origin") || strings.Contains(code, "origin")
+				hasSdkCache := strings.Contains(code, "createIsolatedSiteCache") || strings.Contains(code, "createStorefrontLoader")
 				hasPerSiteKey := strings.Contains(code, "createReaiStorefrontWorker") && strings.Contains(code, "cacheKey")
-				if !hasDigest && !hasOrigin && !hasPerSiteKey {
+				if !hasDigest && !hasOrigin && !hasSdkCache && !hasPerSiteKey {
 					return []Finding{{
 						Rule:     "worker/cache-key-isolation",
 						Severity: SeverityError,
@@ -750,10 +778,23 @@ func workerRules() []Rule {
 			Severity:    SeverityError,
 			Description: "Site API storefronts must use Cloudflare Cache API (caches.default) + ETag revalidation",
 			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
-				if !repo.HasSiteAPI() || len(repo.WorkerSources) == 0 {
+				if !repo.HasSiteAPI() || len(repo.WorkerSources) == 0 || repo.SiteWorkerCode() == "" {
 					return nil
 				}
-				code := repo.AllWorkerCode()
+				code := repo.SiteWorkerCode()
+				lower := repo.SiteWorkerCodeLower()
+				readsSiteCatalog := strings.Contains(code, ".storefront(") ||
+					strings.Contains(code, ".site(") ||
+					strings.Contains(code, ".products(") ||
+					strings.Contains(code, ".collections(") ||
+					strings.Contains(code, "/site/v1/storefront") ||
+					strings.Contains(code, "/site/v1/site")
+				if !readsSiteCatalog {
+					return nil
+				}
+				if strings.Contains(code, "createIsolatedSiteCache") || strings.Contains(code, "createStorefrontLoader") {
+					return nil
+				}
 				if !strings.Contains(code, "caches.default") {
 					return []Finding{{
 						Rule:     "worker/site-api-caching",
@@ -763,7 +804,6 @@ func workerRules() []Rule {
 						Hint:     "wrap catalog/site reads with `createIsolatedSiteCache` from `@reai/site-sdk` (never cache live availability)",
 					}}
 				}
-				lower := repo.AllWorkerCodeLower()
 				if !strings.Contains(lower, "if-none-match") && !strings.Contains(lower, "ifnonematch") && !strings.Contains(lower, "etag") {
 					return []Finding{{
 						Rule:     "worker/site-api-caching",

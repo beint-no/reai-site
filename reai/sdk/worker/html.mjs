@@ -57,7 +57,7 @@ function renderHtmlValue(value) {
   if (value === null || value === undefined || value === false) return "";
   if (Array.isArray(value)) return value.map(renderHtmlValue).join("");
   if (typeof value === "object" && RAW_HTML_BRAND in value) {
-    return /** @type {{ value: string }} */ (value).value;
+    return /** @type {{ value: string }} */ (/** @type {unknown} */ (value)).value;
   }
   return escapeHtml(value);
 }

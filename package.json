@@ -28,7 +28,7 @@
   "scripts": {
     "check": "npm run lint && npm run typecheck && npm run check:client-boundary && npm test && npm run build && npm run check:workers && npm run check:docs && npm run check:contract && npm run check:dependencies",
     "lint": "node tools/lint.mjs",
-    "typecheck": "tsc --project tsconfig.json",
+    "typecheck": "tsc --project tsconfig.json && tsc --project tsconfig.sdk.json",
     "check:client-boundary": "node tools/check-site-api-boundary.mjs",
     "test": "node --test reai/client/*.test.mjs reai/sdk/*.test.mjs templates/storefront/src/*.test.js templates/static/src/*.test.js templates/app/src/*.test.js tools/*.test.mjs demo/src/*.test.mjs demo/tools/*.test.mjs",
     "build:lint-release": "node tools/build-lint-release.mjs",

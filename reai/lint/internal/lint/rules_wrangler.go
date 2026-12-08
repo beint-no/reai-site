@@ -229,6 +229,12 @@ func wranglerRules() []Rule {
 					if w.ParseErr != nil || !w.HasPreviews || w.IsLegacy || w.IsAlias {
 						continue
 					}
+					if repo.SiteWorkerCode() != "" {
+						workerCode := repo.ActiveSiteWorkerCodeLower(w)
+						if !strings.Contains(workerCode, "createcheckoutsession") && !strings.Contains(workerCode, "/checkout") {
+							continue
+						}
+					}
 					disabled := strings.EqualFold(w.PreviewVars["CHECKOUT_ENABLED"], "false") ||
 						strings.EqualFold(w.PreviewVars["STOREFRONT_CHECKOUT_ENABLED"], "false") ||
 						strings.EqualFold(w.PreviewVars["DEMO_CHECKOUT_ENABLED"], "false") ||

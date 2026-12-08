@@ -5,8 +5,19 @@
   --muted: #52525b;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+}
+
 * {
   box-sizing: border-box;
+}
+
+h1,
+h2 {
+  text-wrap: balance;
 }
 
 body {

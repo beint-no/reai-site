@@ -120,7 +120,7 @@ export async function verifyWebhookHmac({ payload, secret, signatureHex }) {
     ["sign"],
   );
   const data = typeof payload === "string" ? enc.encode(payload) : payload;
-  const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, data));
+  const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, /** @type {BufferSource} */ (data)));
   const expected = new Uint8Array(32);
   for (let i = 0; i < 32; i++) {
     expected[i] = Number.parseInt(cleanHex.slice(i * 2, i * 2 + 2), 16);

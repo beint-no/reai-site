@@ -89,10 +89,8 @@ export function handleWorkersDevRobots(request) {
  */
 function toUrl(input) {
   if (input instanceof URL) return input;
-  if (typeof Request !== "undefined" && input instanceof Request) {
-    return new URL(input.url);
-  }
-  return new URL(input);
+  if (typeof input === "string") return new URL(input);
+  return new URL(input.url);
 }
 
 /**

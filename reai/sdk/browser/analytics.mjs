@@ -11,6 +11,7 @@
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DEFAULT_KINDS = new Set(["page_view", "product_view", "add_to_cart", "remove_from_cart", "checkout_view"]);
+/** @type {ReadonlyArray<readonly [string, string, number]>} */
 const UTM_PARAM_FIELDS = [
   ["utm_source", "utmSource", 100],
   ["utm_medium", "utmMedium", 100],
@@ -62,9 +63,9 @@ export function createStorefrontAnalytics(options = {}) {
   const flushDelayMs = options.flushDelayMs ?? 5000;
   const checkoutFlushCapMs = options.checkoutFlushCapMs ?? 200;
   const respectPreviewHosts = options.respectPreviewHosts ?? true;
-  const fetchImpl = options.fetch ?? ((...args) => globalThis.fetch(...args));
+  const fetchImpl = options.fetch ?? ((/** @type {any} */ input, /** @type {any} */ init) => globalThis.fetch(input, init));
   const getLoc = options.getLocation ?? (() => globalThis.location);
-  const getNav = options.getNavigator ?? (() => /** @type {any} */ (globalThis.navigator ?? {}));
+  const getNav = options.getNavigator ?? (() => /** @type {any} */ (/** @type {any} */ (globalThis).navigator ?? {}));
   const getDoc = options.getDocument ?? (() => /** @type {any} */ (globalThis.document ?? {}));
   const getStore = options.getStorage ?? (() => {
     try {
@@ -140,7 +141,7 @@ export function createStorefrontAnalytics(options = {}) {
 
   /** @returns {Promise<boolean>} */
   function flush() {
-    clearTimeout(timer);
+    if (timer !== undefined) clearTimeout(timer);
     timer = undefined;
     if (!isEnabled()) {
       queue.length = 0;
@@ -156,15 +157,18 @@ export function createStorefrontAnalytics(options = {}) {
     inFlight = (async () => {
       let retry = false;
       try {
-        const response = await fetchImpl(endpoint, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            events: batch.map((item) => item.event),
-            emailVisitTracking,
+        const response = await fetchImpl(
+          endpoint,
+          /** @type {any} */ ({
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              events: batch.map((item) => item.event),
+              emailVisitTracking,
+            }),
+            keepalive: true,
           }),
-          keepalive: true,
-        });
+        );
         retry = response.status >= 500;
         return response.ok;
       } catch {
@@ -203,28 +207,28 @@ export function createStorefrontAnalytics(options = {}) {
         const parsed = new URL(loc.href);
         const recipient = parsed.searchParams.get("campaign_recipient");
         if (recipient && UUID_RE.test(recipient)) {
-          event.campaignRecipient = recipient;
+          event["campaignRecipient"] = recipient;
         }
         for (const [param, field, maxLen] of UTM_PARAM_FIELDS) {
           const val = parsed.searchParams.get(param);
           if (val) event[field] = val.trim().slice(0, maxLen);
         }
         const refHost = extractReferrerHost(getDoc()?.referrer || "", loc.hostname || "");
-        if (refHost) event.referrerHost = refHost;
+        if (refHost) event["referrerHost"] = refHost;
       }
-      if (details.productId && UUID_RE.test(details.productId)) event.productId = details.productId;
-      if (details.variantId && UUID_RE.test(details.variantId)) event.variantId = details.variantId;
+      if (details.productId && UUID_RE.test(details.productId)) event["productId"] = details.productId;
+      if (details.variantId && UUID_RE.test(details.variantId)) event["variantId"] = details.variantId;
       if (typeof details.quantity === "number" && Number.isFinite(details.quantity)) {
-        event.quantity = Math.min(100, Math.max(1, Math.trunc(details.quantity)));
+        event["quantity"] = Math.min(100, Math.max(1, Math.trunc(details.quantity)));
       }
       if (details.metadata && typeof details.metadata === "object") {
-        event.metadata = details.metadata;
+        event["metadata"] = details.metadata;
       }
       queue.push({ event, attempts: 0 });
       queue.splice(25);
       if (kind === "add_to_cart") void flush();
       else schedule();
-      return /** @type {string} */ (event.id);
+      return /** @type {string} */ (event["id"]);
     } catch {
       return undefined;
     }
@@ -241,7 +245,8 @@ export function createStorefrontAnalytics(options = {}) {
         flush().then((ok) => (ok && queue.length ? flush() : ok)),
         new Promise((resolve) => setTimeout(() => resolve(false), checkoutFlushCapMs)),
       ]);
-      return acknowledged && !queue.length && isEnabled() ? { analyticsSessionId: getSessionId() } : {};
+      const sessionId = acknowledged && !queue.length && isEnabled() ? getSessionId() : undefined;
+      return sessionId ? { analyticsSessionId: sessionId } : {};
     } catch {
       return {};
     }
@@ -272,7 +277,7 @@ export function createStorefrontAnalytics(options = {}) {
     doc?.addEventListener?.("visibilitychange", onVisibility);
     win?.addEventListener?.("pagehide", onPageHide);
     return () => {
-      clearTimeout(timer);
+      if (timer !== undefined) clearTimeout(timer);
       win?.removeEventListener?.("load", onLoad);
       win?.removeEventListener?.("online", onOnline);
       doc?.removeEventListener?.("visibilitychange", onVisibility);
