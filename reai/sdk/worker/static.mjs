@@ -11,6 +11,7 @@
 
 import {
   DEFAULT_HSTS,
+  DEFAULT_PERMISSIONS_POLICY,
   applySecurityHeaders,
   handleCanonicalRedirect,
   handleWorkersDevRobots,
@@ -20,7 +21,7 @@ const DEFAULT_STATIC_ASSET_RE =
   /\.(?:avif|css|eot|gif|ico|jpe?g|js|json|map|mp4|ogg|otf|png|svg|ttf|webm|webp|woff2?)$/i;
 
 export const DEFAULT_STATIC_CSP =
-  "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; script-src 'self'; form-action 'self' mailto:; base-uri 'self'; frame-ancestors 'none'; object-src 'none'";
+  "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; form-action 'self' mailto:; base-uri 'self'; frame-ancestors 'none'; object-src 'none'";
 
 /**
  * Create a Cloudflare Worker entrypoint for a static site backed by `env.ASSETS`.
@@ -40,7 +41,7 @@ export const DEFAULT_STATIC_CSP =
 export function createStaticSiteWorker({
   canonicalHost,
   contentSecurityPolicy = DEFAULT_STATIC_CSP,
-  permissionsPolicy = "camera=(), microphone=(), geolocation=()",
+  permissionsPolicy = DEFAULT_PERMISSIONS_POLICY,
   referrerPolicy = "strict-origin-when-cross-origin",
   hsts = DEFAULT_HSTS,
   assetCache = "public, max-age=3600, stale-while-revalidate=86400",
@@ -56,9 +57,15 @@ export function createStaticSiteWorker({
      */
     async fetch(request, env, context) {
       const url = new URL(request.url);
+      const effectiveCanonicalHost =
+        canonicalHost ||
+        (typeof env?.REAI_CANONICAL_HOST === "string" ? env.REAI_CANONICAL_HOST.trim() : "");
 
-      if (canonicalHost) {
-        const redirect = handleCanonicalRedirect(request, { canonicalHost, status: 301 });
+      if (effectiveCanonicalHost) {
+        const redirect = handleCanonicalRedirect(request, {
+          canonicalHost: effectiveCanonicalHost,
+          status: 301,
+        });
         if (redirect) {
           if (url.protocol === "https:" && hsts !== DEFAULT_HSTS) {
             const headers = new Headers(redirect.headers);

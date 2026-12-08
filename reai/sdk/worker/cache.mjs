@@ -118,6 +118,9 @@ export function createIsolatedSiteCache(options) {
     const now = Date.now();
     const refresh = async () => {
       const res = await fetcher(cached?.etag ?? null);
+      if (res.status === 304 && !cached) {
+        throw new Error(`Received HTTP 304 for "${key}" without a cached entry`);
+      }
       /** @type {{ data: T, etag: string | null, cachedAt: number }} */
       const nextEntry =
         res.status === 304 && cached

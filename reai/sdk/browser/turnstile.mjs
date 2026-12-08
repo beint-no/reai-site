@@ -20,6 +20,7 @@ export function loadTurnstileApi() {
   scriptLoadPromise = new Promise((resolve, reject) => {
     const doc = /** @type {any} */ (globalThis.document);
     if (!doc?.createElement) {
+      scriptLoadPromise = null;
       reject(new Error("Turnstile requires a browser document"));
       return;
     }
@@ -29,7 +30,10 @@ export function loadTurnstileApi() {
     script.defer = true;
     script.onload = () => {
       if (win?.turnstile) resolve(win.turnstile);
-      else reject(new Error("Turnstile API did not initialize"));
+      else {
+        scriptLoadPromise = null;
+        reject(new Error("Turnstile API did not initialize"));
+      }
     };
     script.onerror = () => {
       scriptLoadPromise = null;

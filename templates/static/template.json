@@ -6,8 +6,8 @@
     { "from": "templates/static", "to": "", "exclude": ["template.json"] },
     { "from": "tools/lint.mjs", "to": "tools/lint.mjs" },
     { "from": "tools/sync-sdk.mjs", "to": "tools/sync-sdk.mjs" },
-    { "from": "reai/client", "to": "reai/client" },
-    { "from": "reai/sdk", "to": "reai/sdk" }
+    { "from": "reai/client", "to": "reai/client", "exclude": ["client.test.mjs", "client.type-test.mjs"] },
+    { "from": "reai/sdk", "to": "reai/sdk", "exclude": ["sdk.test.mjs"] }
   ],
   "replace": [
     { "file": "src/worker.js", "from": "../../../reai/", "to": "../reai/" }

@@ -27,6 +27,9 @@ func FindHubRoot(start string) (string, error) {
 	dir := abs
 	for {
 		hub := filepath.Join(dir, hubDirectory)
+		if _, err := os.Stat(filepath.Join(hub, "resources", "reai-site", "reai", "lint", "go.mod")); err == nil {
+			return hub, nil
+		}
 		if _, err := os.Stat(filepath.Join(hub, "tools", "reai-site-lint", "go.mod")); err == nil {
 			return hub, nil
 		}

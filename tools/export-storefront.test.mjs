@@ -51,7 +51,8 @@ test("exports a standalone site without a parent dependency or demo catalog", as
     assert.equal(pkg.devDependencies.wrangler, "4.171.0");
     assert.equal(pkg.overrides, undefined);
     assert.equal(pkg.allowScripts["workerd@1.20261201.1"], true);
-    assert.match(pkg.scripts.check, /reai\/client\/\*\.test\.mjs/);
+    assert.match(pkg.scripts.check, /node --test src\/\*\.test\.js/);
+    assert.doesNotMatch(pkg.scripts.check, /reai\/client\/\*\.test\.mjs/);
     assert.match(pkg.scripts.check, /npm run check:rendered/);
     assert.match(pkg.scripts.check, /wrangler deploy --dry-run/);
     assert.equal(pkg.scripts["check:rendered"], "node tools/check-rendered.mjs");
@@ -71,16 +72,12 @@ test("exports a standalone site without a parent dependency or demo catalog", as
     assert.match(dependabot, /patterns:\n\s+- '\*'/);
     assert.match(worker, /newsletter\/subscribe/);
     assert.match(worker, /stock\/subscribe/);
-    assert.ok(
-      (
-        await readdir(path.join(destination, "reai/client"))
-      ).includes("index.mjs"),
-    );
-    assert.ok(
-      (
-        await readdir(path.join(destination, "reai/sdk"))
-      ).includes("manifest.json"),
-    );
+    const exportedClient = await readdir(path.join(destination, "reai/client"));
+    assert.ok(exportedClient.includes("index.mjs"));
+    assert.ok(!exportedClient.includes("client.test.mjs"));
+    const exportedSdk = await readdir(path.join(destination, "reai/sdk"));
+    assert.ok(exportedSdk.includes("manifest.json"));
+    assert.ok(!exportedSdk.includes("sdk.test.mjs"));
     await assert.rejects(readdir(path.join(destination, "reai/lint")));
     await assert.rejects(readdir(path.join(destination, "packages")));
     assert.ok((await readdir(path.join(destination, "tools"))).includes("lint.mjs"));
@@ -121,7 +118,7 @@ test("exports static and app templates cleanly with preview workflow, lockfile, 
       assert.ok((await readFile(path.join(dest, "tools/lint.mjs"), "utf8")).length > 0);
       assert.ok((await readFile(path.join(dest, "tools/sync-sdk.mjs"), "utf8")).length > 0);
 
-      const testRun = spawnSync("node", ["--test", "src/worker.test.js", "reai/sdk/sdk.test.mjs"], {
+      const testRun = spawnSync("node", ["--test", "src/worker.test.js"], {
         cwd: dest,
         encoding: "utf8",
       });

@@ -14,7 +14,7 @@
     "lint": "node tools/lint.mjs",
     "predev": "npm run lint",
     "dev": "wrangler dev",
-    "check": "npm run lint && node --check src/worker.js && node --test src/*.test.js reai/client/*.test.mjs reai/sdk/*.test.mjs && wrangler deploy --dry-run",
+    "check": "npm run lint && node --check src/worker.js && node --test src/*.test.js && wrangler deploy --dry-run",
     "deploy": "npm run check && wrangler deploy",
     "deploy:local": "node tools/worker.mjs deploy",
     "preview:deploy": "node tools/worker.mjs preview",
