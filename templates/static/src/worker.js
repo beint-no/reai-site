@@ -6,6 +6,8 @@ import {
   jsonResponse,
   readBoundedJson,
   unwrapSiteDelivery,
+  validateNewsletterPayload,
+  verifyTurnstileToken,
 } from "../../../reai/sdk/index.mjs";
 
 const CANONICAL_HOST = "";
@@ -23,16 +25,30 @@ export default createStaticSiteWorker({
         return jsonResponse({ error: "Newsletter is not configured" }, { url, status: 503, cacheControl: "no-store" });
       }
       const body = await readBoundedJson(request, 4096);
-      const email = typeof body?.email === "string" ? body.email.trim() : "";
-      if (!email) {
-        return jsonResponse({ error: "Email is required" }, { url, status: 400, cacheControl: "no-store" });
+      const payload = validateNewsletterPayload(body);
+      if (!payload) {
+        return jsonResponse(
+          { error: "Valid email and explicit consent required" },
+          { url, status: 400, cacheControl: "no-store" },
+        );
+      }
+      if (env.TURNSTILE_SECRET_KEY) {
+        const verified = await verifyTurnstileToken({
+          token: body?.turnstileToken,
+          secret: env.TURNSTILE_SECRET_KEY,
+          remoteIp: request.headers.get("CF-Connecting-IP"),
+          expectedHostname: url.hostname,
+          expectedAction: "newsletter",
+        });
+        if (!verified.ok) {
+          return jsonResponse({ error: "Signup verification failed" }, { url, status: 403, cacheControl: "no-store" });
+        }
       }
       await unwrapSiteDelivery(
         site.subscribeNewsletter({
-          email,
-          ...(typeof body?.name === "string" && body.name.trim() ? { name: body.name.trim() } : {}),
+          ...payload,
           ...(typeof body?.locale === "string" && body.locale.trim() ? { locale: body.locale.trim() } : {}),
-          consent: true,
+          ...(env.TURNSTILE_SECRET_KEY ? { humanVerified: true } : {}),
         }),
       );
       return jsonResponse({ accepted: true }, { url, status: 200, cacheControl: "no-store" });

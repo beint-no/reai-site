@@ -57,3 +57,28 @@ test("static starter enforces same-origin on POST /api/newsletter", async () => 
   assert.equal(res.status, 403);
   assert.equal(res.headers.get("x-content-type-options"), "nosniff");
 });
+
+test("static starter validates email/consent and fails closed on Turnstile when configured", async () => {
+  const env = { ...mockEnv(), REAI_SITE_CREDENTIAL: "test-token", TURNSTILE_SECRET_KEY: "secret" };
+  const bad = await worker.fetch(
+    new Request("https://example.no/api/newsletter", {
+      method: "POST",
+      headers: { Origin: "https://example.no", "Content-Type": "application/json" },
+      body: JSON.stringify({ email: "post+test@aiak.no", consent: false }),
+    }),
+    env,
+    {},
+  );
+  assert.equal(bad.status, 400);
+
+  const missingToken = await worker.fetch(
+    new Request("https://example.no/api/newsletter", {
+      method: "POST",
+      headers: { Origin: "https://example.no", "Content-Type": "application/json" },
+      body: JSON.stringify({ email: "post+test@aiak.no", consent: true }),
+    }),
+    env,
+    {},
+  );
+  assert.equal(missingToken.status, 403);
+});
