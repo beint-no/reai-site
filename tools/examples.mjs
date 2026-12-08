@@ -12,7 +12,7 @@ export const names = ["storefront"];
 export async function build(name) {
   if (!names.includes(name))
     throw new Error(`Choose a template: ${names.join(", ")}`);
-  const directory = path.join(root, "starter");
+  const directory = path.join(root, "templates", name);
   await mkdir(path.join(directory, "public/assets"), { recursive: true });
   for (const file of [
     "catalog-filter-data.js",
@@ -42,11 +42,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     if (command === "build") continue;
     if (!["dev", "check"].includes(command))
       throw new Error("Usage: examples.mjs build|dev|check <template|all>");
-    const args = command === "dev" ? ["dev"] : ["deploy", "--dry-run"];
+    const args = command === "dev"
+      ? ["dev", "--config", path.join(cwd, "wrangler.jsonc")]
+      : ["deploy", "--dry-run", "--config", path.join(cwd, "wrangler.jsonc")];
     const result = spawnSync(
       path.join(root, "node_modules/.bin/wrangler"),
       args,
-      { cwd, stdio: "inherit" },
+      { cwd: root, stdio: "inherit" },
     );
     if (result.error) throw result.error;
     if (result.status !== 0) process.exit(result.status || 1);

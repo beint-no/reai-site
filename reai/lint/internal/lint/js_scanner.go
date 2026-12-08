@@ -52,7 +52,7 @@ func checkJSLocalImports(repo *RepoContext, f SourceFile, dirCache map[string]ma
 		if strings.HasPrefix(spec, "./dist/") || strings.HasPrefix(spec, "../dist/") || strings.Contains(spec, "/dist/") {
 			continue
 		}
-		if !repo.IsCustomer && strings.HasPrefix(f.RelPath, "starter/public/") && strings.HasPrefix(spec, "./assets/") {
+		if !repo.IsCustomer && strings.HasPrefix(f.RelPath, "templates/storefront/public/") && strings.HasPrefix(spec, "./assets/") {
 			continue
 		}
 		target := filepath.Clean(filepath.Join(fileDir, filepath.FromSlash(spec)))

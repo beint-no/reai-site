@@ -1,4 +1,4 @@
-import { verifyTurnstileToken } from "../../reai/sdk/worker/turnstile.mjs";
+import { verifyTurnstileToken } from "../../../reai/sdk/worker/turnstile.mjs";
 
 /**
  * Signup forms email whatever address is typed, so bots use them for

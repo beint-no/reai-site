@@ -3,19 +3,13 @@
   "description": "Full-stack Cloudflare Worker app backed by ReAI Site API and ReAI Public API",
   "copy": [
     { "from": "templates/shared", "to": "" },
-    { "from": "templates/app/files", "to": "" },
-    { "from": "app-starter/src", "to": "src" },
-    { "from": "app-starter/public", "to": "public" },
-    { "from": "app-starter/.dev.vars.example", "to": ".dev.vars.example" },
-    { "from": "starter/github/worker.mjs", "to": "tools/worker.mjs" },
-    { "from": "starter/github/preview.yml", "to": ".github/workflows/preview.yml" },
-    { "from": "starter/github/preview.mjs", "to": ".github/preview/preview.mjs" },
+    { "from": "templates/app", "to": "", "exclude": ["template.json"] },
     { "from": "tools/lint.mjs", "to": "tools/lint.mjs" },
     { "from": "tools/sync-sdk.mjs", "to": "tools/sync-sdk.mjs" },
     { "from": "reai/client", "to": "reai/client" },
     { "from": "reai/sdk", "to": "reai/sdk" }
   ],
   "replace": [
-    { "file": "src/worker.js", "from": "../../reai/", "to": "../reai/" }
+    { "file": "src/worker.js", "from": "../../../reai/", "to": "../reai/" }
   ]
 }
