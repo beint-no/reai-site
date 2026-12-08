@@ -294,7 +294,7 @@ func discoverRepoAt(abs string, sub SubmoduleInfo) *RepoContext {
 
 	if data, err := os.ReadFile(filepath.Join(abs, "package.json")); err == nil {
 		repo.Package = parsePackageJSON("package.json", data)
-		if repo.Package.Name == "reai-site" || repo.Package.Name == "reai-site-examples" {
+		if repo.Package.Name == "reai-site" {
 			repo.Kind = "resource"
 			repo.IsCustomer = false
 		}
