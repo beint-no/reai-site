@@ -42,6 +42,8 @@ import {
   mount,
   normalizePathPrefix,
   parseCheckoutLines,
+  parseListHandles,
+  parseSubscribeBody,
   rawHtml,
   readBoundedJson,
   renderJsonLdScript,
@@ -54,6 +56,9 @@ import {
   stripPathPrefix,
   tokenizeSearchQuery,
   unwrapSiteDelivery,
+  validateNewsletterPayload,
+  validateStockSubscribePayload,
+  validateSubscribeIdentity,
   verifyTurnstileToken,
   verifyWebhookHmac,
   withAssetHeaders,
@@ -961,6 +966,49 @@ test("sanitizeAnalyticsBatch rejects whitespace in event path", () => {
     sanitizeAnalyticsBatch({
       events: [{ id: validId, sessionId: validSession, kind: "page_view", path: "/bad path" }],
     }),
+    null,
+  );
+});
+
+test("subscribe helpers parse JSON/form payloads and validate newsletter and stock signups", async () => {
+  assert.deepEqual(parseListHandles(["Men", "women", "men"]), ["men", "women"]);
+  assert.equal(parseListHandles(["bad handle!"]), null);
+  assert.deepEqual(parseListHandles(undefined), []);
+
+  const formReq = new Request("https://shop.example/reai/newsletter/subscribe", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: "email=buyer%40aiak.no&consent=true&welcomeDiscount=true&lists=men,women&cf-turnstile-response=tok_1",
+  });
+  const parsedForm = await parseSubscribeBody(formReq);
+  assert.equal(parsedForm.ok, true);
+  if (parsedForm.ok) {
+    assert.equal(parsedForm.formPost, true);
+    assert.equal(parsedForm.turnstileToken, "tok_1");
+    assert.deepEqual(validateNewsletterPayload(parsedForm.body), {
+      email: "buyer@aiak.no",
+      consent: true,
+      welcomeDiscount: true,
+      lists: ["men", "women"],
+    });
+  }
+
+  // Conflicting lists/removeLists rejected
+  assert.equal(
+    validateNewsletterPayload({ email: "buyer@aiak.no", consent: true, lists: ["men"], removeLists: ["men"] }),
+    null,
+  );
+  // Missing consent rejected
+  assert.equal(validateSubscribeIdentity({ email: "buyer@aiak.no", consent: false }), null);
+
+  // Stock subscribe validates UUID variantId
+  const variantId = "11111111-1111-4111-8111-111111111111";
+  assert.deepEqual(
+    validateStockSubscribePayload({ variantId, email: " buyer@aiak.no ", name: " Kari ", consent: true }),
+    { variantId, email: "buyer@aiak.no", consent: true, name: "Kari" },
+  );
+  assert.equal(
+    validateStockSubscribePayload({ variantId: "not-a-uuid", email: "buyer@aiak.no", consent: true }),
     null,
   );
 });
