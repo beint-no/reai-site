@@ -114,7 +114,7 @@ func TestWorkerAndCIRulesCatchViolations(t *testing.T) {
 				WorkerSources: []SourceFile{
 					{
 						RelPath: "src/worker.js",
-						Content: "export default { fetch() { try { executionContext.waitUntil(refreshStorefront(env, cached)); } catch {} return new Response('ok'); } }",
+						Content: "export default { fetch() { try { client.storefront(); executionContext.waitUntil(refreshStorefront(env, cached)); } catch {} return new Response('ok'); } }",
 					},
 				},
 				ClientSources: []SourceFile{
@@ -1081,5 +1081,41 @@ func TestV28LinterHardening(t *testing.T) {
 	found, err := FindHubRoot(filepath.Join(hubTmp, "customer-sites", "resources", "reai-site"))
 	if err != nil || found != filepath.Join(hubTmp, "customer-sites") {
 		t.Errorf("FindHubRoot failed for resources/reai-site layout: found=%q err=%v", found, err)
+	}
+}
+
+func TestV29SiteCodeIsolation(t *testing.T) {
+	dir := t.TempDir()
+	write := func(rel, body string) {
+		t.Helper()
+		p := filepath.Join(dir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Vendor SDK security module containing Strict-Transport-Security, CSP, etc.,
+	// while site worker only imports escapeHtml and omits HSTS/CSP/noindex.
+	write("wrangler.jsonc", `{"name":"site-iso","main":"src/worker.js","compatibility_date":"2026-12-01","workers_dev":true}`)
+	write("reai/sdk/index.mjs", `export { applySecurityHeaders } from "./worker/security.mjs"; export function escapeHtml(s) { return s; }`)
+	write("reai/sdk/worker/security.mjs", `export function applySecurityHeaders(h) { h.set("Strict-Transport-Security","max-age=1"); h.set("Content-Security-Policy","default-src 'self'"); h.set("X-Content-Type-Options","nosniff"); h.set("Referrer-Policy","no-referrer"); h.set("Permissions-Policy","camera=()"); h.set("X-Robots-Tag","noindex"); }`)
+	write("src/worker.js", `import { escapeHtml } from "../reai/sdk/index.mjs";
+export default { async fetch() { return new Response(escapeHtml("hi")); } };
+`)
+
+	hub, err := DiscoverSingleRepo(dir, DefaultPolicy())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]bool{}
+	for _, f := range Run(hub, Options{}) {
+		got[f.Rule] = true
+	}
+	for _, want := range []string{"worker/hsts", "worker/security-headers", "worker/workers-dev-noindex"} {
+		if !got[want] {
+			t.Errorf("expected %s to fire when site worker only imports escapeHtml; got %v", want, got)
+		}
 	}
 }

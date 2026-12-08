@@ -83,12 +83,12 @@ export async function parseSubscribeBody(request, maxBytes = 4096) {
     const form = new URLSearchParams(text);
     /** @type {Record<string, any>} */
     const body = Object.fromEntries(form);
-    body.consent = body.consent === "true";
-    if (body.welcomeDiscount != null) {
-      if (body.welcomeDiscount !== "true" && body.welcomeDiscount !== "false") {
+    body["consent"] = body["consent"] === "true";
+    if (body["welcomeDiscount"] != null) {
+      if (body["welcomeDiscount"] !== "true" && body["welcomeDiscount"] !== "false") {
         return { ok: false, error: "invalid_form", formPost: true };
       }
-      body.welcomeDiscount = body.welcomeDiscount === "true";
+      body["welcomeDiscount"] = body["welcomeDiscount"] === "true";
     }
     const formLists = form
       .getAll("lists")
@@ -100,8 +100,8 @@ export async function parseSubscribeBody(request, maxBytes = 4096) {
       .flatMap((value) => value.split(","))
       .map((value) => value.trim())
       .filter(Boolean);
-    body.lists = formLists.length ? formLists : undefined;
-    body.removeLists = formRemoveLists.length ? formRemoveLists : undefined;
+    body["lists"] = formLists.length ? formLists : undefined;
+    body["removeLists"] = formRemoveLists.length ? formRemoveLists : undefined;
     return { ok: true, formPost: true, body, turnstileToken: body["cf-turnstile-response"] };
   }
   try {

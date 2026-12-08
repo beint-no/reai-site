@@ -162,10 +162,18 @@ type RepoContext struct {
 	LicenseFiles  []string
 	GHPagesFiles  []string
 
-	cachedWorkerCode      string
-	cachedWorkerCodeLower string
-	cachedWorkerCodeReady bool
-	cachedActiveCode      map[string]string
+	cachedWorkerCode          string
+	cachedWorkerCodeLower     string
+	cachedSiteWorkerCode      string
+	cachedSiteWorkerCodeLower string
+	cachedWorkerCodeReady     bool
+	cachedActiveCode          map[string]string
+	cachedActiveSiteCode      map[string]string
+}
+
+func isVendoredReaiPath(rel string) bool {
+	cleaned := path.Clean(strings.ReplaceAll(rel, "\\", "/"))
+	return strings.HasPrefix(cleaned, "reai/sdk/") || strings.HasPrefix(cleaned, "reai/client/")
 }
 
 // HasSiteAPI reports whether this repository uses the ReAI Site API.
@@ -200,26 +208,78 @@ func (r *RepoContext) Finalize() {
 	}
 	var b strings.Builder
 	b.Grow(total)
+	var siteB strings.Builder
 	for _, s := range r.WorkerSources {
 		b.WriteString("\n// FILE: ")
 		b.WriteString(s.RelPath)
 		b.WriteString("\n")
 		b.WriteString(s.Content)
+		if !isVendoredReaiPath(s.RelPath) {
+			siteB.WriteString("\n// FILE: ")
+			siteB.WriteString(s.RelPath)
+			siteB.WriteString("\n")
+			siteB.WriteString(s.Content)
+		}
 	}
 	r.cachedWorkerCode = b.String()
 	r.cachedWorkerCodeLower = strings.ToLower(r.cachedWorkerCode)
+	r.cachedSiteWorkerCode = siteB.String()
+	r.cachedSiteWorkerCodeLower = strings.ToLower(r.cachedSiteWorkerCode)
 	r.cachedWorkerCodeReady = true
 	if len(r.Wranglers) > 0 {
 		r.cachedActiveCode = make(map[string]string, len(r.Wranglers))
+		r.cachedActiveSiteCode = make(map[string]string, len(r.Wranglers))
 		for _, w := range r.Wranglers {
 			if w.ParseErr == nil && !w.IsLegacy && !w.IsAlias && !w.IsTemplate && w.Main != "" {
 				key := w.RelPath + "|" + w.Main
 				if _, exists := r.cachedActiveCode[key]; !exists {
-					r.cachedActiveCode[key] = r.computeActiveWorkerCodeLower(w)
+					r.cachedActiveCode[key] = r.computeActiveWorkerCodeLower(w, false)
+					r.cachedActiveSiteCode[key] = r.computeActiveWorkerCodeLower(w, true)
 				}
 			}
 		}
 	}
+}
+
+// SiteWorkerCode returns concatenated site-owned JS/MJS worker code, excluding vendored reai/sdk and reai/client files.
+func (r *RepoContext) SiteWorkerCode() string {
+	if r.cachedWorkerCodeReady {
+		return r.cachedSiteWorkerCode
+	}
+	var b strings.Builder
+	for _, s := range r.WorkerSources {
+		if isVendoredReaiPath(s.RelPath) {
+			continue
+		}
+		b.WriteString("\n// FILE: ")
+		b.WriteString(s.RelPath)
+		b.WriteString("\n")
+		b.WriteString(s.Content)
+	}
+	return b.String()
+}
+
+// SiteWorkerCodeLower returns lowercased site-owned JS/MJS worker code (excluding vendored reai/sdk and reai/client).
+func (r *RepoContext) SiteWorkerCodeLower() string {
+	if r.cachedWorkerCodeReady {
+		return r.cachedSiteWorkerCodeLower
+	}
+	return strings.ToLower(r.SiteWorkerCode())
+}
+
+// ActiveSiteWorkerCodeLower returns lowercased site-owned JS/MJS code reachable from w.Main,
+// excluding vendored reai/sdk and reai/client internals so importing an unrelated SDK helper
+// cannot accidentally satisfy security or caching rules.
+func (r *RepoContext) ActiveSiteWorkerCodeLower(w WranglerConfig) string {
+	if w.Main == "" || len(r.WorkerSources) == 0 {
+		return r.SiteWorkerCodeLower()
+	}
+	if r.cachedActiveSiteCode != nil {
+		if cached, ok := r.cachedActiveSiteCode[w.RelPath+"|"+w.Main]; ok {
+			return cached
+		}
+	}
+	return r.computeActiveWorkerCodeLower(w, true)
 }
 
 // AllWorkerCode returns concatenated JS/MJS worker code (cached when Finalize was called).
@@ -258,10 +318,10 @@ func (r *RepoContext) ActiveWorkerCodeLower(w WranglerConfig) string {
 			return cached
 		}
 	}
-	return r.computeActiveWorkerCodeLower(w)
+	return r.computeActiveWorkerCodeLower(w, false)
 }
 
-func (r *RepoContext) computeActiveWorkerCodeLower(w WranglerConfig) string {
+func (r *RepoContext) computeActiveWorkerCodeLower(w WranglerConfig, siteOnly bool) string {
 	byPath := make(map[string]SourceFile, len(r.WorkerSources))
 	for _, s := range r.WorkerSources {
 		byPath[path.Clean(strings.ReplaceAll(s.RelPath, "\\", "/"))] = s
@@ -269,6 +329,9 @@ func (r *RepoContext) computeActiveWorkerCodeLower(w WranglerConfig) string {
 	baseDir := path.Dir(strings.ReplaceAll(w.RelPath, "\\", "/"))
 	entry := path.Clean(path.Join(baseDir, strings.ReplaceAll(w.Main, "\\", "/")))
 	if _, ok := byPath[entry]; !ok {
+		if siteOnly {
+			return r.SiteWorkerCodeLower()
+		}
 		return r.AllWorkerCodeLower()
 	}
 
@@ -278,6 +341,9 @@ func (r *RepoContext) computeActiveWorkerCodeLower(w WranglerConfig) string {
 	for len(queue) > 0 {
 		cur := queue[0]
 		queue = queue[1:]
+		if siteOnly && isVendoredReaiPath(cur) {
+			continue
+		}
 		sf := byPath[cur]
 		b.WriteString("\n// FILE: ")
 		b.WriteString(sf.RelPath)
@@ -293,6 +359,9 @@ func (r *RepoContext) computeActiveWorkerCodeLower(w WranglerConfig) string {
 			candidates := []string{target, target + ".js", target + ".mjs", target + "/index.mjs", target + "/index.js"}
 			for _, cand := range candidates {
 				if _, ok := byPath[cand]; ok && !visited[cand] {
+					if siteOnly && isVendoredReaiPath(cand) {
+						continue
+					}
 					visited[cand] = true
 					queue = append(queue, cand)
 					break

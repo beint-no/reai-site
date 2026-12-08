@@ -11,8 +11,8 @@
  */
 export function isCheckoutEnabled(env) {
   if (!env) return true;
-  if (env.CHECKOUT_ENABLED === "false" || env.CHECKOUT_ENABLED === false) return false;
-  if (env.STOREFRONT_CHECKOUT_ENABLED === "false" || env.STOREFRONT_CHECKOUT_ENABLED === false) return false;
+  if (env["CHECKOUT_ENABLED"] === "false" || env["CHECKOUT_ENABLED"] === false) return false;
+  if (env["STOREFRONT_CHECKOUT_ENABLED"] === "false" || env["STOREFRONT_CHECKOUT_ENABLED"] === false) return false;
   return true;
 }
 

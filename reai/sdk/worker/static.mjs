@@ -57,9 +57,9 @@ export function createStaticSiteWorker({
      */
     async fetch(request, env, context) {
       const url = new URL(request.url);
+      const rawCanonical = env?.["REAI_CANONICAL_HOST"];
       const effectiveCanonicalHost =
-        canonicalHost ||
-        (typeof env?.REAI_CANONICAL_HOST === "string" ? env.REAI_CANONICAL_HOST.trim() : "");
+        canonicalHost || (typeof rawCanonical === "string" ? rawCanonical.trim() : "");
 
       if (effectiveCanonicalHost) {
         const redirect = handleCanonicalRedirect(request, {
