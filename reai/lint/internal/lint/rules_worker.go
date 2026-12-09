@@ -23,6 +23,8 @@ var (
 	cachedAvailabilityRe  = regexp.MustCompile(`(?i)caches\.default\.put\s*\([^)]*availabilit`)
 	secretInQueryRe       = regexp.MustCompile(`(?i)[?&](?:api_key|apikey|client_secret|reai_api_token|reai_site_credential)=`)
 	requestJsonCallRe     = regexp.MustCompile(`\brequest\.json\s*\(`)
+	dataUriIconLinkRe     = regexp.MustCompile(`(?i)<link\b[^>]*(?:\brel\s*=\s*["'][^"']*\bicon\b[^"']*["'][^>]*\bhref\s*=\s*["']data:|\bhref\s*=\s*["']data:[^"']*["'][^>]*\brel\s*=\s*["'][^"']*\bicon\b)`)
+	cspImgSrcDirectiveRe  = regexp.MustCompile(`(?i)\bimg-src\s+([^;"` + "`" + `\n]+)`)
 )
 
 func activeMainWranglers(repo *RepoContext) []WranglerConfig {
@@ -947,6 +949,42 @@ func workerRules() []Rule {
 								Hint:     fmt.Sprintf("update `wrangler@%s` to `wrangler@%s` in %s", ver, hub.Policy.WranglerVersion, doc.RelPath),
 							})
 						}
+					}
+				}
+				return out
+			},
+		},
+		{
+			ID:          "html/csp-favicon-compatible",
+			Severity:    SeverityError,
+			Description: "HTML data: URI favicons require data: in the Worker CSP img-src directive (prevents runtime CSP console errors)",
+			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
+				if len(repo.FrontendHTML) == 0 {
+					return nil
+				}
+				// Check whether site Worker CSP explicitly sets img-src without allowing data:.
+				imgSrcBlocksData := false
+				for _, m := range cspImgSrcDirectiveRe.FindAllStringSubmatch(repo.SiteWorkerCode(), -1) {
+					if len(m) >= 2 && !strings.Contains(strings.ToLower(m[1]), "data:") {
+						imgSrcBlocksData = true
+						break
+					}
+				}
+				if !imgSrcBlocksData {
+					return nil
+				}
+				var out []Finding
+				for _, f := range repo.FrontendHTML {
+					if loc := dataUriIconLinkRe.FindStringIndex(f.Content); loc != nil {
+						out = append(out, Finding{
+							Rule:     "html/csp-favicon-compatible",
+							Severity: SeverityError,
+							Repo:     repo.Name,
+							File:     f.RelPath,
+							Line:     lineNumberAt(f.Content, loc[0]),
+							Message:  `uses <link rel="icon" href="data:..."> while Worker CSP img-src omits data:`,
+							Hint:     `replace the data: favicon with a self-hosted /favicon.svg (or add data: to img-src in CSP)`,
+						})
 					}
 				}
 				return out

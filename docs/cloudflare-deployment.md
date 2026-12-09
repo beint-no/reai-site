@@ -2,6 +2,15 @@
 
 Sites run on Cloudflare Workers with Static Assets.
 
+## Native static asset primitives
+
+Prefer Cloudflare Workers Static Assets features over hand-rolled Worker glue:
+
+- **`public/_redirects`**: declare static and legacy 301/302 redirects here rather than in Worker Maps (evaluated natively by `env.ASSETS.fetch(request)`).
+- **`public/_headers`**: set `Cache-Control` and `X-Content-Type-Options: nosniff` on static asset prefixes (`/images/*`, `/fonts/*`, `/assets/*`).
+- **`not_found_handling: "404-page"`**: serve `public/404.html` automatically on misses.
+- **Selective `run_worker_first`**: exclude immutable media/fonts (`["/*", "!/images/*", "!/fonts/*", "!/assets/*"]`) so they serve from the static CDN without invoking the Worker while HTML, redirects, and `/robots.txt` still receive HSTS, CSP, canonical redirects, and `*.workers.dev` `noindex` via `createStaticSiteWorker`.
+
 ## Deploying
 
 1. Register the Worker's custom domain and preview domain on the Site in ReAI.

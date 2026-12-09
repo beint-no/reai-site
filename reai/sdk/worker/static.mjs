@@ -105,10 +105,18 @@ export function createStaticSiteWorker({
         referrerPolicy,
         hsts,
       });
-      headers.set(
-        "Cache-Control",
-        response.ok ? (immutablePath(url.pathname) ? assetCache : pageCache) : "no-store",
-      );
+      if (response.status === 301 || response.status === 308) {
+        if (!headers.get("Cache-Control")) {
+          headers.set("Cache-Control", "public, max-age=3600");
+        }
+      } else if (response.ok) {
+        const existingCache = headers.get("Cache-Control") || "";
+        if (!existingCache || existingCache.includes("max-age=0")) {
+          headers.set("Cache-Control", immutablePath(url.pathname) ? assetCache : pageCache);
+        }
+      } else {
+        headers.set("Cache-Control", "no-store");
+      }
 
       return new Response(response.body, {
         status: response.status,

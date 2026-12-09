@@ -304,5 +304,148 @@ func wranglerRules() []Rule {
 				return out
 			},
 		},
+		{
+			ID:          "wrangler/valid-assets-config",
+			Severity:    SeverityError,
+			Description: "Wrangler assets config must have valid directory, not_found_handling, html_handling, and run_worker_first rules",
+			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
+				var out []Finding
+				for _, w := range repo.Wranglers {
+					if w.ParseErr != nil || w.Assets == nil || w.IsLegacy || w.IsAlias {
+						continue
+					}
+					a := w.Assets
+					assetsDir := ""
+					if a.Directory != "" {
+						assetsDir = filepath.Join(filepath.Dir(w.AbsPath), filepath.FromSlash(a.Directory))
+						if fi, err := os.Stat(assetsDir); err != nil || !fi.IsDir() {
+							out = append(out, Finding{
+								Rule:     "wrangler/valid-assets-config",
+								Severity: SeverityError,
+								Repo:     repo.Name,
+								File:     w.RelPath,
+								Message:  fmt.Sprintf("assets.directory %q does not exist", a.Directory),
+								Hint:     "point assets.directory to an existing static asset folder (e.g. \"./public\")",
+							})
+							assetsDir = ""
+						}
+					}
+					if a.NotFoundHandling != "" {
+						switch a.NotFoundHandling {
+						case "none", "404-page", "single-page-application":
+							if a.NotFoundHandling == "404-page" && assetsDir != "" {
+								if _, err := os.Stat(filepath.Join(assetsDir, "404.html")); err != nil {
+									out = append(out, Finding{
+										Rule:     "wrangler/valid-assets-config",
+										Severity: SeverityError,
+										Repo:     repo.Name,
+										File:     w.RelPath,
+										Message:  fmt.Sprintf("assets.not_found_handling is \"404-page\" but %s/404.html does not exist", a.Directory),
+										Hint:     "add a styled 404.html inside assets.directory or remove not_found_handling",
+									})
+								}
+							}
+						default:
+							out = append(out, Finding{
+								Rule:     "wrangler/valid-assets-config",
+								Severity: SeverityError,
+								Repo:     repo.Name,
+								File:     w.RelPath,
+								Message:  fmt.Sprintf("invalid assets.not_found_handling %q", a.NotFoundHandling),
+								Hint:     `use "none", "404-page", or "single-page-application"`,
+							})
+						}
+					}
+					if a.HTMLHandling != "" {
+						switch a.HTMLHandling {
+						case "auto-trailing-slash", "force-trailing-slash", "drop-trailing-slash", "none":
+						default:
+							out = append(out, Finding{
+								Rule:     "wrangler/valid-assets-config",
+								Severity: SeverityError,
+								Repo:     repo.Name,
+								File:     w.RelPath,
+								Message:  fmt.Sprintf("invalid assets.html_handling %q", a.HTMLHandling),
+								Hint:     `use "auto-trailing-slash", "force-trailing-slash", "drop-trailing-slash", or "none"`,
+							})
+						}
+					}
+					if a.HasRunWorkerList {
+						if len(a.RunWorkerPaths) == 0 {
+							out = append(out, Finding{
+								Rule:     "wrangler/valid-assets-config",
+								Severity: SeverityError,
+								Repo:     repo.Name,
+								File:     w.RelPath,
+								Message:  "assets.run_worker_first array is empty",
+								Hint:     `set run_worker_first to false, true, or a non-empty array of path patterns (e.g. ["/*", "!/images/*", "!/fonts/*"])`,
+							})
+						} else {
+							nonNegative := 0
+							for _, pat := range a.RunWorkerPaths {
+								if strings.HasPrefix(pat, "!/") {
+									continue
+								}
+								if strings.HasPrefix(pat, "/") {
+									nonNegative++
+									continue
+								}
+								out = append(out, Finding{
+									Rule:     "wrangler/valid-assets-config",
+									Severity: SeverityError,
+									Repo:     repo.Name,
+									File:     w.RelPath,
+									Message:  fmt.Sprintf("invalid run_worker_first pattern %q (must start with \"/\" or \"!/\")", pat),
+									Hint:     `prefix patterns with "/" (include) or "!/" (exclude), e.g. ["/*", "!/images/*"]`,
+								})
+							}
+							if nonNegative == 0 {
+								out = append(out, Finding{
+									Rule:     "wrangler/valid-assets-config",
+									Severity: SeverityError,
+									Repo:     repo.Name,
+									File:     w.RelPath,
+									Message:  "assets.run_worker_first has only negative rules (Wrangler requires at least 1 non-negative rule)",
+									Hint:     `include a base positive pattern such as "/*" before negative exclusions, e.g. ["/*", "!/images/*", "!/fonts/*"]`,
+								})
+							}
+						}
+					}
+				}
+				return out
+			},
+		},
+		{
+			ID:          "wrangler/no-duplicate-routes",
+			Severity:    SeverityError,
+			Description: "Wrangler routes must not declare duplicate route patterns",
+			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
+				var out []Finding
+				for _, w := range repo.Wranglers {
+					if w.ParseErr != nil {
+						continue
+					}
+					seen := map[string]bool{}
+					for _, r := range w.Routes {
+						key := strings.ToLower(strings.TrimSpace(r.Pattern))
+						if key == "" {
+							continue
+						}
+						if seen[key] {
+							out = append(out, Finding{
+								Rule:     "wrangler/no-duplicate-routes",
+								Severity: SeverityError,
+								Repo:     repo.Name,
+								File:     w.RelPath,
+								Message:  fmt.Sprintf("duplicate route pattern %q", r.Pattern),
+								Hint:     "remove the duplicate entry from wrangler.jsonc routes",
+							})
+						}
+						seen[key] = true
+					}
+				}
+				return out
+			},
+		},
 	}
 }

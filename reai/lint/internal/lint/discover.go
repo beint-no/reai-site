@@ -411,6 +411,20 @@ func discoverRepoAt(abs string, sub SubmoduleInfo) *RepoContext {
 					if data, err := os.ReadFile(p); err == nil {
 						repo.FrontendJS = append(repo.FrontendJS, SourceFile{RelPath: rel, Content: string(data)})
 					}
+				case ".json", ".webmanifest":
+					if data, err := os.ReadFile(p); err == nil {
+						repo.PublicJSONFiles = append(repo.PublicJSONFiles, SourceFile{RelPath: rel, Content: string(data)})
+					}
+				}
+				switch base {
+				case "_redirects":
+					if data, err := os.ReadFile(p); err == nil {
+						repo.RedirectsFiles = append(repo.RedirectsFiles, SourceFile{RelPath: rel, Content: string(data)})
+					}
+				case "_headers":
+					if data, err := os.ReadFile(p); err == nil {
+						repo.HeadersFiles = append(repo.HeadersFiles, SourceFile{RelPath: rel, Content: string(data)})
+					}
 				}
 			}
 			return nil
@@ -451,6 +465,9 @@ func discoverRepoAt(abs string, sub SubmoduleInfo) *RepoContext {
 	sort.Slice(repo.FrontendHTML, func(i, j int) bool { return repo.FrontendHTML[i].RelPath < repo.FrontendHTML[j].RelPath })
 	sort.Slice(repo.FrontendCSS, func(i, j int) bool { return repo.FrontendCSS[i].RelPath < repo.FrontendCSS[j].RelPath })
 	sort.Slice(repo.FrontendJS, func(i, j int) bool { return repo.FrontendJS[i].RelPath < repo.FrontendJS[j].RelPath })
+	sort.Slice(repo.RedirectsFiles, func(i, j int) bool { return repo.RedirectsFiles[i].RelPath < repo.RedirectsFiles[j].RelPath })
+	sort.Slice(repo.HeadersFiles, func(i, j int) bool { return repo.HeadersFiles[i].RelPath < repo.HeadersFiles[j].RelPath })
+	sort.Slice(repo.PublicJSONFiles, func(i, j int) bool { return repo.PublicJSONFiles[i].RelPath < repo.PublicJSONFiles[j].RelPath })
 	sort.Slice(repo.PublicAssets, func(i, j int) bool { return repo.PublicAssets[i].RelPath < repo.PublicAssets[j].RelPath })
 	repo.Finalize()
 
@@ -574,6 +591,13 @@ func parseWranglerJSONC(rel, abs string, data []byte) WranglerConfig {
 		Previews *struct {
 			Vars map[string]string `json:"vars"`
 		} `json:"previews"`
+		Assets *struct {
+			Directory        string         `json:"directory"`
+			Binding          string         `json:"binding"`
+			NotFoundHandling string         `json:"not_found_handling"`
+			HTMLHandling     string         `json:"html_handling"`
+			RunWorkerFirst   jsontext.Value `json:"run_worker_first"`
+		} `json:"assets"`
 		RateLimits []jsontext.Value `json:"ratelimits"`
 		Routes     []jsontext.Value `json:"routes"`
 	}
@@ -599,6 +623,25 @@ func parseWranglerJSONC(rel, abs string, data []byte) WranglerConfig {
 	if raw.Previews != nil {
 		cfg.HasPreviews = true
 		cfg.PreviewVars = raw.Previews.Vars
+	}
+	if raw.Assets != nil {
+		a := &WranglerAssets{
+			Directory:        strings.TrimSpace(raw.Assets.Directory),
+			Binding:          strings.TrimSpace(raw.Assets.Binding),
+			NotFoundHandling: strings.TrimSpace(raw.Assets.NotFoundHandling),
+			HTMLHandling:     strings.TrimSpace(raw.Assets.HTMLHandling),
+		}
+		if len(raw.Assets.RunWorkerFirst) > 0 {
+			var b bool
+			var list []string
+			if jsonv2.Unmarshal(raw.Assets.RunWorkerFirst, &b) == nil {
+				a.RunWorkerFirst = &b
+			} else if jsonv2.Unmarshal(raw.Assets.RunWorkerFirst, &list) == nil {
+				a.HasRunWorkerList = true
+				a.RunWorkerPaths = list
+			}
+		}
+		cfg.Assets = a
 	}
 	cfg.HasRateLimits = len(raw.RateLimits) > 0
 
