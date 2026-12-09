@@ -2,7 +2,7 @@
 
 Zero-dependency Go linter for ReAI websites, storefronts, templates, and ReAI Apps.
 
-- Checks HTML5, CSS, JS, asset budgets/AVIF/kebab-case filenames, Cloudflare Worker security/caching/Turnstile, `wrangler.jsonc`, `package.json`, CI workflows, `@reai/site-sdk` SHA-256 integrity, and optional `-live` HTTP probes.
+- Checks HTML5, CSS, JS, asset budgets/AVIF/kebab-case filenames, Cloudflare Worker security/caching/Turnstile, `wrangler.jsonc` or `cloudflare.config.ts` (evaluated with Node, so run `npm ci` first), `package.json`, CI workflows, `@reai/site-sdk` SHA-256 integrity, and optional `-live` HTTP probes.
 - Run `reai-site-lint -list-rules` for the complete up-to-date rule catalog.
 - Distributed as prebuilt static binaries via GitHub Releases (`v*`) and invoked by `tools/lint.mjs` (`npm run lint`) with SHA-256 verification—no Go toolchain required in site repositories.
 

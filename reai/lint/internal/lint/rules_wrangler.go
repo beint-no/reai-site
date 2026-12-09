@@ -90,11 +90,20 @@ func wranglerRules() []Rule {
 		{
 			ID:          "wrangler/valid-jsonc",
 			Severity:    SeverityError,
-			Description: "All wrangler*.jsonc files must parse cleanly as valid JSONC",
+			Description: "All wrangler*.jsonc files must parse cleanly as valid JSONC, and cloudflare.config.ts must evaluate with node",
 			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
 				var out []Finding
 				for _, w := range repo.Wranglers {
-					if w.ParseErr != nil {
+					if w.ParseErr != nil && isCloudflareConfig(w) {
+						out = append(out, Finding{
+							Rule:     "wrangler/valid-jsonc",
+							Severity: SeverityError,
+							Repo:     repo.Name,
+							File:     w.RelPath,
+							Message:  fmt.Sprintf("could not evaluate with node: %v", w.ParseErr),
+							Hint:     "install Node.js and run `npm ci` next to cloudflare.config.ts so `cf/config` resolves, then fix the reported error",
+						})
+					} else if w.ParseErr != nil {
 						out = append(out, Finding{
 							Rule:     "wrangler/valid-jsonc",
 							Severity: SeverityError,
@@ -172,7 +181,7 @@ func wranglerRules() []Rule {
 			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
 				var out []Finding
 				for _, w := range repo.Wranglers {
-					if w.ParseErr != nil {
+					if w.ParseErr != nil || isCloudflareConfig(w) {
 						continue
 					}
 					if w.Schema == "" {

@@ -350,7 +350,7 @@ func discoverRepoAt(abs string, sub SubmoduleInfo) *RepoContext {
 				return filepath.SkipDir
 			}
 			switch d.Name() {
-			case ".git", "node_modules", ".wrangler", ".lyn", "dist", "build", ".idea", "coverage":
+			case ".git", "node_modules", ".wrangler", ".cloudflare", ".lyn", "dist", "build", ".idea", "coverage":
 				return filepath.SkipDir
 			}
 			return nil
@@ -435,6 +435,8 @@ func discoverRepoAt(abs string, sub SubmoduleInfo) *RepoContext {
 			if data, err := os.ReadFile(p); err == nil {
 				repo.Wranglers = append(repo.Wranglers, parseWranglerJSONC(rel, p, data))
 			}
+		case base == "cloudflare.config.ts":
+			repo.Wranglers = append(repo.Wranglers, parseCloudflareConfig(rel, p))
 		case base == "AGENTS.md":
 			if data, err := os.ReadFile(p); err == nil {
 				repo.AgentsDocs = append(repo.AgentsDocs, SourceFile{RelPath: rel, Content: string(data)})
