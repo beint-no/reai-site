@@ -1,6 +1,6 @@
 {
   "package": "@reai/site-sdk",
-  "version": "2.10.0",
+  "version": "2.11.0",
   "files": {
     "reai/client/index.mjs": "2130b7622fed3a67a490d4a642150e0710f1e2311600fa0a55c7582c41e1697f",
     "reai/client/package.json": "9d1ad83e9633653840c42e4ee7ab91d5b095dfe5a3244f813232f23cbdd94957",
@@ -10,7 +10,7 @@
     "reai/sdk/browser/turnstile.mjs": "dea2c6f4ea170c51eeb3dca069801e2807876cd475b0a7bbdf1c4e7e5f4101e1",
     "reai/sdk/index.mjs": "21896be44c5d2ca74a392652f4c6e9535c966d7bf3290cb1497ed14b69136d89",
     "reai/sdk/shared/search.mjs": "0144037aa3634f56315493275e22eb862392828620ea4b839959080267d72182",
-    "reai/sdk/version.mjs": "4c388986a609298a8c78fb5548cff3a2989655cc39cd31f04751405ed2779001",
+    "reai/sdk/version.mjs": "320670ba065c518ef6db53fc92895dc50b46826185e7f6c37f885d6af637c6bd",
     "reai/sdk/worker/analytics.mjs": "76fa8364673eda752f1acf32f6ff1f710339d5b3383fd709805f8a44254f92f2",
     "reai/sdk/worker/cache.mjs": "bfb6ef7e7752b2bee63cb289c7cca5cd73cca7923c214f2e669c13cba2c3e30a",
     "reai/sdk/worker/checkout.mjs": "b4257a2eb0d0550c183ed4572884e974abc4feeab3794436151079f910093296",
@@ -21,7 +21,7 @@
     "reai/sdk/worker/public-api.mjs": "d93469393ffec63d6f6d83e1f748b1a4612d5a255e48b1f7d020ab3a7ffcc22e",
     "reai/sdk/worker/response.mjs": "a152ac82c2da50d38c991b6a3d39857d79a4285225493d76bf5a50db66e9ca7d",
     "reai/sdk/worker/security.mjs": "ec48101b24d048acef48dc2290adf29c45b14950250ef63000b2b9faf2969a83",
-    "reai/sdk/worker/static.mjs": "90b461d57ef34c2f7455d5b231952d74d95c60114ca40dfb40e8ac22bca35f3e",
+    "reai/sdk/worker/static.mjs": "0d122c5758863174a8eb42f30585c57ba3df8aff8b37fa7d09ea06c16fae3c4f",
     "reai/sdk/worker/storefront.mjs": "7c863102226d17ce0dbe28d2a8718cb8a5e424abd097716a2d952bc6f2fe2e1a",
     "reai/sdk/worker/subscribe.mjs": "799f3b136d6a8779fa75c3ef55737a59c30281f9fb7ef441ba99f3497a38b9ec",
     "reai/sdk/worker/turnstile.mjs": "f2d83b9a795271aff6461c8e9ced83914b53c3546d132b64d91a03159a9d89ef"

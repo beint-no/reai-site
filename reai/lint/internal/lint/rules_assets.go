@@ -1,8 +1,10 @@
 package lint
 
 import (
+	"bufio"
 	"crypto/sha256"
 	"encoding/hex"
+	jsonv2 "encoding/json/v2"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -517,6 +519,216 @@ func assetRules() []Rule {
 						Message:  fmt.Sprintf("byte-identical duplicate of %s (%d copies)", g[0], len(g)),
 						Hint:     "reference a single shared asset path and delete duplicate copies",
 					})
+				}
+				return out
+			},
+		},
+		{
+			ID:          "assets/valid-redirects",
+			Severity:    SeverityError,
+			Description: "Validate Cloudflare Workers public/_redirects syntax, status codes, self-redirects, and rule limits",
+			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
+				var out []Finding
+				for _, f := range repo.RedirectsFiles {
+					sc := bufio.NewScanner(strings.NewReader(f.Content))
+					lineNo := 0
+					staticCount := 0
+					dynamicCount := 0
+					for sc.Scan() {
+						lineNo++
+						line := strings.TrimSpace(sc.Text())
+						if line == "" || strings.HasPrefix(line, "#") {
+							continue
+						}
+						fields := strings.Fields(line)
+						if len(fields) < 2 || len(fields) > 3 {
+							out = append(out, Finding{
+								Rule:     "assets/valid-redirects",
+								Severity: SeverityError,
+								Repo:     repo.Name,
+								File:     f.RelPath,
+								Line:     lineNo,
+								Message:  fmt.Sprintf("expected 2 or 3 fields (<source> <destination> [status]), got %d", len(fields)),
+								Hint:     "use format `/old-path /new-path 301` (one rule per line)",
+							})
+							continue
+						}
+						src, dst := fields[0], fields[1]
+						if !strings.HasPrefix(src, "/") && !strings.HasPrefix(src, "https://") {
+							out = append(out, Finding{
+								Rule:     "assets/valid-redirects",
+								Severity: SeverityError,
+								Repo:     repo.Name,
+								File:     f.RelPath,
+								Line:     lineNo,
+								Message:  fmt.Sprintf("redirect source %q must start with \"/\" or \"https://\"", src),
+								Hint:     "start relative redirect sources with a leading slash (e.g. `/old-page`)",
+							})
+						}
+						if src == dst {
+							out = append(out, Finding{
+								Rule:     "assets/valid-redirects",
+								Severity: SeverityError,
+								Repo:     repo.Name,
+								File:     f.RelPath,
+								Line:     lineNo,
+								Message:  fmt.Sprintf("self-redirect %q -> %q causes an infinite loop", src, dst),
+								Hint:     "point the destination to a different path or remove the redundant rule",
+							})
+						}
+						if len(fields) == 3 {
+							switch fields[2] {
+							case "200", "301", "302", "303", "307", "308":
+							default:
+								out = append(out, Finding{
+									Rule:     "assets/valid-redirects",
+									Severity: SeverityError,
+									Repo:     repo.Name,
+									File:     f.RelPath,
+									Line:     lineNo,
+									Message:  fmt.Sprintf("unsupported redirect status %q", fields[2]),
+									Hint:     "Cloudflare _redirects supports 200, 301, 302, 303, 307, or 308",
+								})
+							}
+						}
+						if strings.Contains(src, "*") || strings.Contains(src, ":") {
+							dynamicCount++
+						} else {
+							staticCount++
+						}
+					}
+					if staticCount > 2000 {
+						out = append(out, Finding{
+							Rule:     "assets/valid-redirects",
+							Severity: SeverityError,
+							Repo:     repo.Name,
+							File:     f.RelPath,
+							Message:  fmt.Sprintf("contains %d static redirect rules (Cloudflare limit is 2000)", staticCount),
+							Hint:     "consolidate rules with wildcards or move bulk redirects to Cloudflare Bulk Redirects",
+						})
+					}
+					if dynamicCount > 100 {
+						out = append(out, Finding{
+							Rule:     "assets/valid-redirects",
+							Severity: SeverityError,
+							Repo:     repo.Name,
+							File:     f.RelPath,
+							Message:  fmt.Sprintf("contains %d dynamic redirect rules (Cloudflare limit is 100)", dynamicCount),
+							Hint:     "reduce wildcard/placeholder rules to 100 or fewer",
+						})
+					}
+				}
+				return out
+			},
+		},
+		{
+			ID:          "assets/valid-headers",
+			Severity:    SeverityError,
+			Description: "Validate Cloudflare Workers public/_headers syntax and rule limits",
+			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
+				var out []Finding
+				for _, f := range repo.HeadersFiles {
+					sc := bufio.NewScanner(strings.NewReader(f.Content))
+					lineNo := 0
+					ruleCount := 0
+					inRule := false
+					for sc.Scan() {
+						lineNo++
+						raw := sc.Text()
+						trimmed := strings.TrimSpace(raw)
+						if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+							continue
+						}
+						indented := raw[0] == ' ' || raw[0] == '\t'
+						if !indented {
+							if !strings.HasPrefix(trimmed, "/") && !strings.HasPrefix(trimmed, "https://") {
+								out = append(out, Finding{
+									Rule:     "assets/valid-headers",
+									Severity: SeverityError,
+									Repo:     repo.Name,
+									File:     f.RelPath,
+									Line:     lineNo,
+									Message:  fmt.Sprintf("URL pattern %q must start with \"/\" or \"https://\" (or indent header lines)", trimmed),
+									Hint:     "indent header lines under a URL pattern starting with `/` (e.g. `/images/*`)",
+								})
+								inRule = false
+								continue
+							}
+							inRule = true
+							ruleCount++
+							continue
+						}
+						if !inRule {
+							out = append(out, Finding{
+								Rule:     "assets/valid-headers",
+								Severity: SeverityError,
+								Repo:     repo.Name,
+								File:     f.RelPath,
+								Line:     lineNo,
+								Message:  "header rule appears before any URL pattern",
+								Hint:     "add a URL pattern line (e.g. `/*` or `/images/*`) above the indented headers",
+							})
+							continue
+						}
+						if strings.HasPrefix(trimmed, "!") {
+							if strings.TrimSpace(trimmed[1:]) == "" {
+								out = append(out, Finding{
+									Rule:     "assets/valid-headers",
+									Severity: SeverityError,
+									Repo:     repo.Name,
+									File:     f.RelPath,
+									Line:     lineNo,
+									Message:  "empty header removal directive `!`",
+									Hint:     "specify the header name to remove, e.g. `! X-Powered-By`",
+								})
+							}
+							continue
+						}
+						name, _, hasColon := strings.Cut(trimmed, ":")
+						if !hasColon || strings.TrimSpace(name) == "" || strings.ContainsAny(strings.TrimSpace(name), " \t") {
+							out = append(out, Finding{
+								Rule:     "assets/valid-headers",
+								Severity: SeverityError,
+								Repo:     repo.Name,
+								File:     f.RelPath,
+								Line:     lineNo,
+								Message:  fmt.Sprintf("malformed header line %q", trimmed),
+								Hint:     "use `Header-Name: value` (or `! Header-Name` to remove)",
+							})
+						}
+					}
+					if ruleCount > 100 {
+						out = append(out, Finding{
+							Rule:     "assets/valid-headers",
+							Severity: SeverityError,
+							Repo:     repo.Name,
+							File:     f.RelPath,
+							Message:  fmt.Sprintf("contains %d URL rules (Cloudflare limit is 100)", ruleCount),
+							Hint:     "consolidate header blocks under shared path prefixes",
+						})
+					}
+				}
+				return out
+			},
+		},
+		{
+			ID:          "assets/valid-json",
+			Severity:    SeverityError,
+			Description: "All public/*.json and *.webmanifest files must parse cleanly as valid JSON",
+			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
+				var out []Finding
+				for _, f := range repo.PublicJSONFiles {
+					var v any
+					if err := jsonv2.Unmarshal([]byte(f.Content), &v); err != nil {
+						out = append(out, Finding{
+							Rule:     "assets/valid-json",
+							Severity: SeverityError,
+							Repo:     repo.Name,
+							File:     f.RelPath,
+							Message:  fmt.Sprintf("invalid JSON: %v", err),
+							Hint:     "fix the JSON syntax error (trailing comma, unquoted key, or truncated payload)",
+						})
+					}
 				}
 				return out
 			},

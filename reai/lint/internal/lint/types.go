@@ -68,6 +68,17 @@ type SubmoduleInfo struct {
 	OnDisk       bool
 }
 
+// WranglerAssets represents the `assets` block in wrangler.jsonc.
+type WranglerAssets struct {
+	Directory        string
+	Binding          string
+	NotFoundHandling string
+	HTMLHandling     string
+	RunWorkerFirst   *bool
+	RunWorkerPaths   []string
+	HasRunWorkerList bool
+}
+
 // WranglerConfig is a parsed wrangler*.jsonc file.
 type WranglerConfig struct {
 	RelPath           string
@@ -80,6 +91,7 @@ type WranglerConfig struct {
 	CompatibilityDate string
 	WorkersDev        *bool
 	Observability     *bool
+	Assets            *WranglerAssets
 	Routes            []WranglerRoute
 	Vars              map[string]string
 	PreviewVars       map[string]string
@@ -150,9 +162,12 @@ type RepoContext struct {
 	WorkerSources []SourceFile
 	ClientSources []SourceFile
 	AgentsDocs    []SourceFile
-	FrontendHTML  []SourceFile
-	FrontendCSS   []SourceFile
-	FrontendJS    []SourceFile
+	FrontendHTML    []SourceFile
+	FrontendCSS     []SourceFile
+	FrontendJS      []SourceFile
+	RedirectsFiles  []SourceFile
+	HeadersFiles    []SourceFile
+	PublicJSONFiles []SourceFile
 	// PublicFiles maps each discovered public root (e.g. "public" or "demo/public")
 	// to the set of root-relative file paths ("/styles.css", "/assets/logo.svg") present on disk.
 	PublicFiles   map[string]map[string]bool

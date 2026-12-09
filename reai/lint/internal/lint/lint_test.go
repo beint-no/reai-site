@@ -1119,3 +1119,108 @@ export default { async fetch() { return new Response(escapeHtml("hi")); } };
 		}
 	}
 }
+
+func TestV211NativeAssetsAndBuildTimeRules(t *testing.T) {
+	dir := t.TempDir()
+	write := func(rel, body string) {
+		t.Helper()
+		p := filepath.Join(dir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("wrangler.jsonc", `{
+		"$schema": "https://unpkg.com/wrangler/config-schema.json",
+		"name": "bad-assets",
+		"main": "src/worker.js",
+		"compatibility_date": "2026-12-01",
+		"observability": { "enabled": true },
+		"routes": [
+			{ "pattern": "example.no", "custom_domain": true },
+			{ "pattern": "example.no", "custom_domain": true }
+		],
+		"assets": {
+			"directory": "./public",
+			"binding": "ASSETS",
+			"not_found_handling": "404-page",
+			"html_handling": "bogus-mode",
+			"run_worker_first": ["!/images/*", "!/fonts/*"]
+		}
+	}`)
+	write("src/worker.js", `const CSP = "default-src 'self'; img-src 'self' blob:";
+export default { async fetch() { return new Response("ok", { headers: { "Content-Security-Policy": CSP } }); } };
+`)
+	write("public/index.html", `<!doctype html><html lang="nb"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Test"><title>Test</title><link rel="icon" href="data:,"></head><body><h1>Hi</h1></body></html>`)
+	write("public/_redirects", "/same /same 301\n/bad /dest 999\nno-slash /dest 301\n")
+	write("public/_headers", "  X-Orphan: 1\n/images/*\n  MissingColonHeader\n")
+	write("public/catalog.json", `{"broken": [1, 2,]}`)
+
+	hub, err := DiscoverSingleRepo(dir, DefaultPolicy())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]bool{}
+	for _, f := range Run(hub, Options{}) {
+		got[f.Rule] = true
+	}
+	for _, want := range []string{
+		"wrangler/valid-assets-config",
+		"wrangler/no-duplicate-routes",
+		"assets/valid-redirects",
+		"assets/valid-headers",
+		"assets/valid-json",
+		"html/csp-favicon-compatible",
+	} {
+		if !got[want] {
+			t.Errorf("expected rule %s to fire; got %v", want, got)
+		}
+	}
+
+	// Verify clean config produces zero findings for all 6 new rules.
+	cleanDir := t.TempDir()
+	writeClean := func(rel, body string) {
+		t.Helper()
+		p := filepath.Join(cleanDir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeClean("wrangler.jsonc", `{
+		"$schema": "https://unpkg.com/wrangler/config-schema.json",
+		"name": "good-assets",
+		"main": "src/worker.js",
+		"compatibility_date": "2026-12-01",
+		"observability": { "enabled": true },
+		"assets": {
+			"directory": "./public",
+			"binding": "ASSETS",
+			"not_found_handling": "404-page",
+			"html_handling": "drop-trailing-slash",
+			"run_worker_first": ["/*", "!/images/*", "!/fonts/*"]
+		}
+	}`)
+	writeClean("src/worker.js", `const CSP = "default-src 'self'; img-src 'self' blob:"; export default { async fetch() { return new Response(CSP); } };`)
+	writeClean("public/index.html", `<!doctype html><html lang="nb"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="OK"><title>OK</title><link rel="icon" href="/favicon.svg"></head><body><h1>OK</h1></body></html>`)
+	writeClean("public/404.html", `<!doctype html><html lang="nb"><head><meta charset="utf-8"><title>404</title></head><body><h1>404</h1></body></html>`)
+	writeClean("public/favicon.svg", `<svg xmlns="http://www.w3.org/2000/svg"></svg>`)
+	writeClean("public/_redirects", "# Legacy WP redirects\n/old /new 301\n")
+	writeClean("public/_headers", "/images/*\n  Cache-Control: public, max-age=86400\n  X-Content-Type-Options: nosniff\n")
+	writeClean("public/catalog.json", `[{"id":"ok"}]`)
+
+	cleanHub, err := DiscoverSingleRepo(cleanDir, DefaultPolicy())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range Run(cleanHub, Options{}) {
+		switch f.Rule {
+		case "wrangler/valid-assets-config", "wrangler/no-duplicate-routes", "assets/valid-redirects", "assets/valid-headers", "assets/valid-json", "html/csp-favicon-compatible":
+			t.Errorf("unexpected finding on clean repo: %+v", f)
+		}
+	}
+}

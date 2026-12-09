@@ -1090,3 +1090,37 @@ test("v2.10.0 Early Hints Link builder and Speculation-Rules JSON route", async 
   assert.equal(json.prefetch[0].eagerness, "moderate");
   assert.equal(json.prefetch[0].source, "document");
 });
+
+test("createStaticSiteWorker caches native 301 redirects from _redirects and respects explicit _headers Cache-Control", async () => {
+  const worker = createStaticSiteWorker({ canonicalHost: "example.no" });
+  const env = {
+    ASSETS: {
+      async fetch(request) {
+        const { pathname } = new URL(request.url);
+        if (pathname === "/old") {
+          return new Response(null, { status: 301, headers: { Location: "/new" } });
+        }
+        if (pathname === "/custom.css") {
+          return new Response("body{}", {
+            status: 200,
+            headers: { "Content-Type": "text/css", "Cache-Control": "public, max-age=86400" },
+          });
+        }
+        return new Response("Not found", { status: 404 });
+      },
+    },
+  };
+
+  const redir = await worker.fetch(new Request("https://example.no/old"), env, {});
+  assert.equal(redir.status, 301);
+  assert.equal(redir.headers.get("Location"), "/new");
+  assert.equal(redir.headers.get("Cache-Control"), "public, max-age=3600");
+  assert.match(redir.headers.get("Strict-Transport-Security") || "", /max-age=/);
+
+  const customAsset = await worker.fetch(new Request("https://example.no/custom.css"), env, {});
+  assert.equal(customAsset.headers.get("Cache-Control"), "public, max-age=86400");
+
+  const missing = await worker.fetch(new Request("https://example.no/missing"), env, {});
+  assert.equal(missing.status, 404);
+  assert.equal(missing.headers.get("Cache-Control"), "no-store");
+});
