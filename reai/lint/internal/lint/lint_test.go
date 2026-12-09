@@ -1224,3 +1224,81 @@ export default { async fetch() { return new Response("ok", { headers: { "Content
 		}
 	}
 }
+
+func TestCloudflareConfigIsLinted(t *testing.T) {
+	dir := t.TempDir()
+	write := func(rel, body string) {
+		t.Helper()
+		p := filepath.Join(dir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("web/package.json", `{"name":"reai-apps-web","private":true,"type":"module"}`)
+	write("web/worker.js", `export default { fetch() { return new Response("ok"); } };`)
+	write("web/public/index.html", `<!doctype html><html lang="nb"><head><meta charset="utf-8"><title>Apps</title></head><body></body></html>`)
+	write("web/wrangler.config.ts", `export default { assetsDirectory: "./public" };`)
+	write("web/cloudflare.config.ts", `type Mode = { mode?: string };
+export default ({ mode }: Mode) => ({
+	worker: {
+		name: "apps-test",
+		compatibilityDate: "2025-01-01",
+		entrypoint: "missing.js",
+		workersDev: false,
+		assets: { notFoundHandling: "404-page", runWorkerFirst: ["!/app/*"] },
+		domains: mode === "ci" ? [] : ["apps.example.no", "apps.example.no"],
+		env: {
+			SESSION_SECRET: { type: "text", value: "committed" },
+			ASSETS: { type: "assets" },
+		},
+	},
+});
+`)
+	write("web/.cloudflare/output/v1/workers/default/bundle/worker.js", `var x = 1; try {} catch {}`)
+
+	hub, err := DiscoverSingleRepo(dir, DefaultPolicy())
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]string{}
+	for _, f := range Run(hub, Options{}) {
+		if strings.Contains(f.File, ".cloudflare/") {
+			t.Errorf("build output was linted: %+v", f)
+		}
+		seen[f.Rule] += f.Message + "\n"
+	}
+	for rule, want := range map[string]string{
+		"wrangler/observability":         "missing or disabled observability",
+		"wrangler/compat-date":           "older than fleet baseline",
+		"structure/wrangler-entrypoints": `"missing.js" does not exist`,
+		"wrangler/no-hardcoded-secrets":  "vars.SESSION_SECRET",
+		"wrangler/no-duplicate-routes":   `"apps.example.no"`,
+		"wrangler/valid-assets-config":   "404.html does not exist",
+	} {
+		if !strings.Contains(seen[rule], want) {
+			t.Errorf("%s: want %q, got %q", rule, want, seen[rule])
+		}
+	}
+	if !strings.Contains(seen["wrangler/valid-assets-config"], "only negative rules") {
+		t.Errorf("run_worker_first was not checked: %q", seen["wrangler/valid-assets-config"])
+	}
+	if seen["wrangler/schema"] != "" || seen["wrangler/valid-jsonc"] != "" {
+		t.Errorf("unexpected findings: %v", seen)
+	}
+
+	write("web/cloudflare.config.ts", `export default { worker: ; };`)
+	hub, err = DiscoverSingleRepo(dir, DefaultPolicy())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var evalErr bool
+	for _, f := range Run(hub, Options{}) {
+		evalErr = evalErr || f.Rule == "wrangler/valid-jsonc" && strings.Contains(f.Message, "could not evaluate")
+	}
+	if !evalErr {
+		t.Error("an unevaluable cloudflare.config.ts must be reported")
+	}
+}
