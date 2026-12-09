@@ -20,6 +20,7 @@ var (
 	cachedPublicAPIRe     = regexp.MustCompile(`(?i)caches\.default\.put\s*\([^)]*(?:/api/|invoice|subscription|customer)`)
 	errorStackLeakRe      = regexp.MustCompile(`\b(?:error|err)\.stack\b`)
 	nodeOnlyFSImportRe    = regexp.MustCompile(`from\s+["'](?:node:)?(?:fs|child_process)["']`)
+	nodeBuiltinImportRe   = regexp.MustCompile(`from\s+["']node:([a-zA-Z0-9_/-]+)["']`)
 	cachedAvailabilityRe  = regexp.MustCompile(`(?i)caches\.default\.put\s*\([^)]*availabilit`)
 	secretInQueryRe       = regexp.MustCompile(`(?i)[?&](?:api_key|apikey|client_secret|reai_api_token|reai_site_credential)=`)
 	requestJsonCallRe     = regexp.MustCompile(`\brequest\.json\s*\(`)
@@ -985,6 +986,50 @@ func workerRules() []Rule {
 							Message:  `uses <link rel="icon" href="data:..."> while Worker CSP img-src omits data:`,
 							Hint:     `replace the data: favicon with a self-hosted /favicon.svg (or add data: to img-src in CSP)`,
 						})
+					}
+				}
+				return out
+			},
+		},
+		{
+			ID:          "worker/node-compat-flag",
+			Severity:    SeverityError,
+			Description: "Workers importing node:* built-in modules must enable nodejs_compat in wrangler.jsonc compatibility_flags",
+			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
+				active := activeMainWranglers(repo)
+				if len(active) == 0 {
+					return nil
+				}
+				var out []Finding
+				for _, w := range active {
+					hasCompat := false
+					for _, flag := range w.CompatibilityFlags {
+						if flag == "nodejs_compat" || flag == "nodejs_compat_v2" {
+							hasCompat = true
+							break
+						}
+					}
+					if hasCompat {
+						continue
+					}
+					code := repo.ActiveSiteWorkerCodeLower(w)
+					for _, m := range nodeBuiltinImportRe.FindAllStringSubmatch(code, -1) {
+						if len(m) < 2 {
+							continue
+						}
+						mod := m[1]
+						if mod == "fs" || strings.HasPrefix(mod, "fs/") || mod == "child_process" {
+							continue
+						}
+						out = append(out, Finding{
+							Rule:     "worker/node-compat-flag",
+							Severity: SeverityError,
+							Repo:     repo.Name,
+							File:     w.RelPath,
+							Message:  fmt.Sprintf(`Worker imports "node:%s" but %s does not enable "nodejs_compat" in compatibility_flags`, mod, w.RelPath),
+							Hint:     `add "compatibility_flags": ["nodejs_compat"] to wrangler.jsonc or use Web Standard APIs (crypto.subtle, TextEncoder, URL)`,
+						})
+						break
 					}
 				}
 				return out

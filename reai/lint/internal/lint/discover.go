@@ -380,11 +380,33 @@ func discoverRepoAt(abs string, sub SubmoduleInfo) *RepoContext {
 				repo.PublicFiles[pubRoot] = map[string]bool{}
 			}
 			repo.PublicFiles[pubRoot][webPath] = true
+			var fileSize int64 = -1
+			if isSizedRasterExt(ext) || ext == ".svg" || !isTrackedAssetExt(ext) {
+				if fi, err := d.Info(); err == nil {
+					fileSize = fi.Size()
+					if fileSize > 25*1024*1024 {
+						repo.OversizedPublicFiles = append(repo.OversizedPublicFiles, PublicAsset{
+							RelPath: rel,
+							WebPath: webPath,
+							Ext:     ext,
+							Size:    fileSize,
+						})
+					}
+				}
+			}
 			if isTrackedAssetExt(ext) {
 				var sz int64
-				if isSizedRasterExt(ext) {
-					if fi, err := d.Info(); err == nil {
-						sz = fi.Size()
+				if fileSize >= 0 {
+					sz = fileSize
+				} else if fi, err := d.Info(); err == nil {
+					sz = fi.Size()
+					if sz > 25*1024*1024 {
+						repo.OversizedPublicFiles = append(repo.OversizedPublicFiles, PublicAsset{
+							RelPath: rel,
+							WebPath: webPath,
+							Ext:     ext,
+							Size:    sz,
+						})
 					}
 				}
 				repo.PublicAssets = append(repo.PublicAssets, PublicAsset{
@@ -414,6 +436,10 @@ func discoverRepoAt(abs string, sub SubmoduleInfo) *RepoContext {
 				case ".json", ".webmanifest":
 					if data, err := os.ReadFile(p); err == nil {
 						repo.PublicJSONFiles = append(repo.PublicJSONFiles, SourceFile{RelPath: rel, Content: string(data)})
+					}
+				case ".svg":
+					if data, err := os.ReadFile(p); err == nil {
+						repo.PublicSVGFiles = append(repo.PublicSVGFiles, SourceFile{RelPath: rel, Content: string(data)})
 					}
 				}
 				switch base {
@@ -470,6 +496,8 @@ func discoverRepoAt(abs string, sub SubmoduleInfo) *RepoContext {
 	sort.Slice(repo.RedirectsFiles, func(i, j int) bool { return repo.RedirectsFiles[i].RelPath < repo.RedirectsFiles[j].RelPath })
 	sort.Slice(repo.HeadersFiles, func(i, j int) bool { return repo.HeadersFiles[i].RelPath < repo.HeadersFiles[j].RelPath })
 	sort.Slice(repo.PublicJSONFiles, func(i, j int) bool { return repo.PublicJSONFiles[i].RelPath < repo.PublicJSONFiles[j].RelPath })
+	sort.Slice(repo.PublicSVGFiles, func(i, j int) bool { return repo.PublicSVGFiles[i].RelPath < repo.PublicSVGFiles[j].RelPath })
+	sort.Slice(repo.OversizedPublicFiles, func(i, j int) bool { return repo.OversizedPublicFiles[i].RelPath < repo.OversizedPublicFiles[j].RelPath })
 	sort.Slice(repo.PublicAssets, func(i, j int) bool { return repo.PublicAssets[i].RelPath < repo.PublicAssets[j].RelPath })
 	repo.Finalize()
 
@@ -478,7 +506,7 @@ func discoverRepoAt(abs string, sub SubmoduleInfo) *RepoContext {
 
 func isTrackedAssetExt(ext string) bool {
 	switch ext {
-	case ".jpg", ".jpeg", ".png", ".webp", ".avif", ".bmp", ".tif", ".tiff", ".gif", ".ttf", ".otf", ".eot", ".woff", ".woff2":
+	case ".jpg", ".jpeg", ".png", ".webp", ".avif", ".svg", ".bmp", ".tif", ".tiff", ".gif", ".ttf", ".otf", ".eot", ".woff", ".woff2":
 		return true
 	}
 	return false
@@ -577,12 +605,13 @@ func parseWranglerJSONC(rel, abs string, data []byte) WranglerConfig {
 	}
 
 	var raw struct {
-		Schema            string            `json:"$schema"`
-		Name              string            `json:"name"`
-		AccountID         string            `json:"account_id"`
-		Main              string            `json:"main"`
-		CompatibilityDate string            `json:"compatibility_date"`
-		WorkersDev        *bool             `json:"workers_dev"`
+		Schema             string            `json:"$schema"`
+		Name               string            `json:"name"`
+		AccountID          string            `json:"account_id"`
+		Main               string            `json:"main"`
+		CompatibilityDate  string            `json:"compatibility_date"`
+		CompatibilityFlags []string          `json:"compatibility_flags"`
+		WorkersDev         *bool             `json:"workers_dev"`
 		Vars              map[string]string `json:"vars"`
 		Observability     *struct {
 			Enabled *bool `json:"enabled"`
@@ -614,6 +643,7 @@ func parseWranglerJSONC(rel, abs string, data []byte) WranglerConfig {
 	cfg.AccountID = raw.AccountID
 	cfg.Main = raw.Main
 	cfg.CompatibilityDate = raw.CompatibilityDate
+	cfg.CompatibilityFlags = raw.CompatibilityFlags
 	cfg.WorkersDev = raw.WorkersDev
 	cfg.Vars = raw.Vars
 	if raw.Observability != nil && raw.Observability.Enabled != nil {

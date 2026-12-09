@@ -30,8 +30,10 @@ function extractReferrerHost(referrer, currentHostname) {
   if (!referrer) return undefined;
   try {
     const parsed = new URL(referrer);
-    if (!parsed.hostname || parsed.hostname === currentHostname) return undefined;
-    return parsed.hostname.toLowerCase();
+    const refHost = parsed.hostname.toLowerCase();
+    const curHost = currentHostname.toLowerCase();
+    if (!refHost || refHost.replace(/^www\./, "") === curHost.replace(/^www\./, "")) return undefined;
+    return refHost.slice(0, 253);
   } catch {
     return undefined;
   }
@@ -100,13 +102,20 @@ export function createStorefrontAnalytics(options = {}) {
   }
 
   function getSessionId() {
-    if (session) return session;
+    const now = Date.now();
+    if (session) {
+      try {
+        getStore()?.setItem(storageKey, JSON.stringify({ id: session, at: now }));
+      } catch {
+        // Storage is optional; tracking must never interrupt shopping.
+      }
+      return session;
+    }
     session = crypto.randomUUID();
     try {
       const store = getStore();
       if (store) {
         const saved = JSON.parse(store.getItem(storageKey) || "null");
-        const now = Date.now();
         if (saved && UUID_RE.test(saved.id) && now - saved.at < SESSION_TTL_MS && saved.at <= now) {
           session = saved.id;
         }

@@ -733,5 +733,119 @@ func assetRules() []Rule {
 				return out
 			},
 		},
+		{
+			ID:          "assets/no-svg-script",
+			Severity:    SeverityError,
+			Description: "Prohibit <script>, inline event handlers, and javascript: URIs inside public/**/*.svg (prevents stored XSS)",
+			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
+				var out []Finding
+				for _, f := range repo.PublicSVGFiles {
+					if loc := svgScriptRe.FindStringIndex(f.Content); loc != nil {
+						out = append(out, Finding{
+							Rule:     "assets/no-svg-script",
+							Severity: SeverityError,
+							Repo:     repo.Name,
+							File:     f.RelPath,
+							Line:     lineNumberAt(f.Content, loc[0]),
+							Message:  "SVG asset contains executable script, inline event handler, or javascript: URI",
+							Hint:     "remove <script>, on*= handlers, and javascript: links from static SVG files",
+						})
+					}
+				}
+				return out
+			},
+		},
+		{
+			ID:          "assets/headers-no-immutable-html",
+			Severity:    SeverityError,
+			Description: "Prohibit Cache-Control: immutable on catch-all or HTML rules in public/_headers",
+			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
+				var out []Finding
+				for _, f := range repo.HeadersFiles {
+					currentPattern := ""
+					for idx, raw := range strings.Split(f.Content, "\n") {
+						lineNo := idx + 1
+						trimmed := strings.TrimSpace(raw)
+						if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+							continue
+						}
+						if raw[0] != ' ' && raw[0] != '\t' {
+							currentPattern = trimmed
+							continue
+						}
+						if !isHTMLHeaderPattern(currentPattern) {
+							continue
+						}
+						name, val, hasColon := strings.Cut(trimmed, ":")
+						if hasColon && strings.EqualFold(strings.TrimSpace(name), "Cache-Control") &&
+							strings.Contains(strings.ToLower(val), "immutable") {
+							out = append(out, Finding{
+								Rule:     "assets/headers-no-immutable-html",
+								Severity: SeverityError,
+								Repo:     repo.Name,
+								File:     f.RelPath,
+								Line:     lineNo,
+								Message:  fmt.Sprintf("sets Cache-Control immutable on HTML/catch-all pattern %q", currentPattern),
+								Hint:     "reserve `immutable` for fingerprinted or dedicated asset prefixes (e.g. /fonts/*), never `/*` or HTML routes",
+							})
+						}
+					}
+				}
+				return out
+			},
+		},
+		{
+			ID:          "wrangler/assets-limits",
+			Severity:    SeverityError,
+			Description: "Enforce Cloudflare Workers Static Assets hard limits (25 MiB/file, 20,000 files/dir, 1,000 chars/line in _redirects/_headers)",
+			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
+				var out []Finding
+				for _, a := range repo.OversizedPublicFiles {
+					out = append(out, Finding{
+						Rule:     "wrangler/assets-limits",
+						Severity: SeverityError,
+						Repo:     repo.Name,
+						File:     a.RelPath,
+						Message:  fmt.Sprintf("static asset is %.1f MiB (exceeds Cloudflare Workers Static Assets 25 MiB per-file limit)", float64(a.Size)/(1024*1024)),
+						Hint:     "compress the asset or host large media externally (e.g. R2) so Wrangler deploys do not fail",
+					})
+				}
+				for pubRoot, files := range repo.PublicFiles {
+					if len(files) > 20000 {
+						out = append(out, Finding{
+							Rule:     "wrangler/assets-limits",
+							Severity: SeverityError,
+							Repo:     repo.Name,
+							File:     pubRoot,
+							Message:  fmt.Sprintf("%s contains %d files (exceeds Cloudflare Workers Static Assets 20,000-file limit)", pubRoot, len(files)),
+							Hint:     "reduce generated static files or serve dynamic routes through the Worker",
+						})
+					}
+				}
+				for _, f := range append(append([]SourceFile(nil), repo.RedirectsFiles...), repo.HeadersFiles...) {
+					for idx, raw := range strings.Split(f.Content, "\n") {
+						if len(raw) > 1000 {
+							out = append(out, Finding{
+								Rule:     "wrangler/assets-limits",
+								Severity: SeverityError,
+								Repo:     repo.Name,
+								File:     f.RelPath,
+								Line:     idx + 1,
+								Message:  fmt.Sprintf("line is %d characters (exceeds Cloudflare's 1,000-character limit)", len(raw)),
+								Hint:     "shorten the rule line to 1,000 characters or fewer",
+							})
+						}
+					}
+				}
+				return out
+			},
+		},
 	}
+}
+
+var svgScriptRe = regexp.MustCompile(`(?i)<script\b|\bon[a-z]{3,}\s*=|\bjavascript\s*:`)
+
+func isHTMLHeaderPattern(pattern string) bool {
+	p := strings.ToLower(strings.TrimSpace(pattern))
+	return p == "/*" || p == "/" || p == "/*.html" || strings.HasSuffix(p, "/*.html") || strings.HasSuffix(p, ".html")
 }

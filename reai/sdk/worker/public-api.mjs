@@ -249,8 +249,15 @@ export class ReaiPublicApiClient {
       }
 
       if ((response.status === 429 || response.status >= 500) && attempt < maxAttempts) {
+        let retryDelayMs = 150 * attempt;
+        if (response.status === 429) {
+          const retryAfter = Number(response.headers.get("Retry-After"));
+          if (Number.isFinite(retryAfter) && retryAfter > 0) {
+            retryDelayMs = Math.min(5000, retryAfter * 1000);
+          }
+        }
         await response.body?.cancel().catch(() => undefined);
-        await new Promise((resolve) => setTimeout(resolve, 150 * attempt));
+        await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
         continue;
       }
 
@@ -382,6 +389,7 @@ export class ReaiPublicApiClient {
  *   tokenKey?: string,
  *   fallbackTokenKeys?: string[],
  *   baseUrlKey?: string,
+ *   fallbackBaseUrlKeys?: string[],
  *   tenantIdKey?: string,
  *   fetch?: typeof fetch,
  *   timeoutMs?: number,
@@ -391,7 +399,7 @@ export class ReaiPublicApiClient {
  */
 export function createPublicApiClientFromEnv(env, options = {}) {
   const tokenKeys = [options.tokenKey ?? "REAI_API_TOKEN", ...(options.fallbackTokenKeys ?? [])];
-  const baseUrlKey = options.baseUrlKey ?? "REAI_API_BASE_URL";
+  const baseUrlKeys = [options.baseUrlKey ?? "REAI_API_BASE_URL", ...(options.fallbackBaseUrlKeys ?? [])];
   const tenantIdKey = options.tenantIdKey ?? "REAI_TENANT_ID";
   let token = "";
   for (const key of tokenKeys) {
@@ -404,7 +412,14 @@ export function createPublicApiClientFromEnv(env, options = {}) {
   if (!token && options.optional) {
     return null;
   }
-  const baseUrl = typeof env?.[baseUrlKey] === "string" && env[baseUrlKey] ? env[baseUrlKey] : DEFAULT_BASE_URL;
+  let baseUrl = DEFAULT_BASE_URL;
+  for (const key of baseUrlKeys) {
+    const val = env?.[key];
+    if (typeof val === "string" && val.trim() !== "") {
+      baseUrl = val.trim();
+      break;
+    }
+  }
   const rawTenant = env?.[tenantIdKey];
   /** @type {ReaiPublicApiClientOptions} */
   const clientOpts = { token, baseUrl };

@@ -227,6 +227,11 @@ func frontendRules() []Rule {
 			Description: "Prohibit render-blocking <script src=\"...\"> in <head> without defer, async, or type=\"module\"",
 		},
 		{
+			ID:          "html/valid-jsonld",
+			Severity:    SeverityError,
+			Description: "Every <script type=\"application/ld+json\"> block must contain valid JSON",
+		},
+		{
 			ID:          "html/no-meta-refresh",
 			Severity:    SeverityError,
 			Description: "Prohibit <meta http-equiv=\"refresh\"> redirects (breaks accessibility and SEO; use HTTP 301/308 redirects in the Worker)",

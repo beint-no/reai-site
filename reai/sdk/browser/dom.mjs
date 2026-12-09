@@ -4,7 +4,9 @@
  */
 
 const URL_ATTRS = new Set(["href", "src", "action", "formaction"]);
-const UNSAFE_URI_RE = /^\s*(?:javascript|vbscript|data\s*:\s*text\/html)\s*:/i;
+const CONTROL_AND_SPACE_RE = /[\u0000-\u0020]+/g;
+const UNSAFE_URI_RE =
+  /^(?:javascript|vbscript):|^data:(?:text\/html|image\/svg\+xml|(?:text|application)\/javascript)\b/i;
 
 /**
  * Append nested children (strings, numbers, DOM Nodes, or arrays) to a parent node safely.
@@ -64,7 +66,10 @@ export function el(tag, props = null, ...children) {
         node.setAttribute(key, "");
       } else {
         const str = String(value);
-        if (URL_ATTRS.has(key.toLowerCase()) && UNSAFE_URI_RE.test(str)) {
+        if (
+          URL_ATTRS.has(key.toLowerCase()) &&
+          UNSAFE_URI_RE.test(str.replace(CONTROL_AND_SPACE_RE, ""))
+        ) {
           throw new Error(`Refusing unsafe URL for attribute "${key}"`);
         }
         node.setAttribute(key, str);

@@ -268,23 +268,31 @@ export function startMockSiteApiServer() {
               const found = variantIndex.get(item.variantId);
               if (!found) return null;
               const quantity = Math.max(1, Number(item.quantity) || 1);
+              const lineTotal = found.variant.price * quantity;
               return {
                 variantId: found.variant.id,
                 productTitle: found.product.title,
                 quantity,
                 unitPrice: found.variant.price,
-                lineTotal: found.variant.price * quantity,
+                subtotal: lineTotal,
+                total: lineTotal,
+                lineTotal,
                 available: true,
               };
             })
             .filter(Boolean);
-          const subtotal = lines.reduce((sum, l) => sum + l.lineTotal, 0);
-          sendJson(res, 200, { currency: "NOK", subtotal, total: subtotal, lines });
+          const subtotal = lines.reduce((sum, l) => sum + l.total, 0);
+          sendJson(res, 200, { currency: "NOK", locale: "nb-NO", subtotal, total: subtotal, lines });
         } catch {
           sendJson(res, 400, { detail: "Invalid cart quote payload" });
         }
       });
       return;
+    }
+    if (req.method === "POST" && url.pathname === "/site/v1/commerce/checkout-sessions") {
+      return sendJson(res, 503, {
+        detail: "Checkout is disabled in offline mock mode. Connect .dev.vars to test live ReAI checkout.",
+      });
     }
     if (req.method === "POST" && url.pathname === "/site/v1/analytics/events") {
       res.writeHead(204);

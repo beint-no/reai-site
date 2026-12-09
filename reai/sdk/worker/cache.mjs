@@ -46,11 +46,14 @@ export function createIsolatedSiteCache(options) {
   const freshMs = options.freshMs ?? (options.freshSeconds ?? DEFAULT_FRESH_SECONDS) * 1000;
   const staleSeconds = options.retentionSeconds ?? options.staleSeconds ?? DEFAULT_STALE_SECONDS;
   const retentionMs = staleSeconds * 1000;
-  const swrWindowMs = options.swrMs === undefined ? retentionMs : freshMs + options.swrMs;
+  const swrWindowMs =
+    options.swrMs === undefined ? retentionMs : Math.min(retentionMs, freshMs + options.swrMs);
   const shouldClone = options.clone === true;
   const onRefreshError = options.onRefreshError ?? ((err, key) => console.error(`Site cache refresh failed for ${key}`, err));
   /** @type {Promise<string> | null} */
   let scopePromise = null;
+  /** @type {Map<string, Promise<unknown>>} */
+  const inFlight = new Map();
 
   /**
    * @template T
@@ -116,35 +119,52 @@ export function createIsolatedSiteCache(options) {
     }
 
     const now = Date.now();
-    const refresh = async () => {
-      const res = await fetcher(cached?.etag ?? null);
-      if (res.status === 304 && !cached) {
-        throw new Error(`Received HTTP 304 for "${key}" without a cached entry`);
+    const refresh = () => {
+      const existing = inFlight.get(key);
+      if (existing) {
+        return /** @type {Promise<T>} */ (existing.then((val) => maybeClone(/** @type {T} */ (val))));
       }
-      /** @type {{ data: T, etag: string | null, cachedAt: number }} */
-      const nextEntry =
-        res.status === 304 && cached
-          ? { data: cached.data, etag: res.etag ?? cached.etag, cachedAt: Date.now() }
-          : {
-              data: /** @type {{ status: 200, data: T }} */ (res).data,
-              etag: res.etag ?? null,
-              cachedAt: Date.now(),
-            };
-      if (cache) {
-        try {
-          const stored = new Response(JSON.stringify(nextEntry), {
-            status: 200,
-            headers: {
-              "Content-Type": "application/json; charset=utf-8",
-              "Cache-Control": `public, max-age=${staleSeconds}`,
-            },
-          });
-          await cache.put(cacheReq, stored);
-        } catch (err) {
-          onRefreshError(err, key);
+      const promise = (async () => {
+        const res = await fetcher(cached?.etag ?? null);
+        if (res.status === 304 && !cached) {
+          throw new Error(`Received HTTP 304 for "${key}" without a cached entry`);
         }
-      }
-      return maybeClone(nextEntry.data);
+        /** @type {{ data: T, etag: string | null, cachedAt: number }} */
+        const nextEntry =
+          res.status === 304 && cached
+            ? { data: cached.data, etag: res.etag ?? cached.etag, cachedAt: Date.now() }
+            : {
+                data: /** @type {{ status: 200, data: T }} */ (res).data,
+                etag: res.etag ?? null,
+                cachedAt: Date.now(),
+              };
+        if (cache) {
+          const writeCache = async () => {
+            try {
+              const stored = new Response(JSON.stringify(nextEntry), {
+                status: 200,
+                headers: {
+                  "Content-Type": "application/json; charset=utf-8",
+                  "Cache-Control": `public, max-age=${staleSeconds}`,
+                },
+              });
+              await cache.put(cacheReq, stored);
+            } catch (err) {
+              onRefreshError(err, key);
+            }
+          };
+          if (ctx?.waitUntil) {
+            ctx.waitUntil(writeCache());
+          } else {
+            await writeCache();
+          }
+        }
+        return nextEntry.data;
+      })().finally(() => {
+        inFlight.delete(key);
+      });
+      inFlight.set(key, promise);
+      return promise.then((val) => maybeClone(val));
     };
 
     if (cached) {
