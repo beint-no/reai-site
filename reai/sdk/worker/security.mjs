@@ -4,7 +4,7 @@
  */
 
 export const DEFAULT_CSP =
-  "default-src 'self'; img-src 'self' https: data:; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'";
+  "default-src 'self'; img-src 'self' https: data:; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'";
 
 export const DEFAULT_PERMISSIONS_POLICY = "camera=(), microphone=(), geolocation=(), payment=()";
 export const DEFAULT_REFERRER_POLICY = "strict-origin-when-cross-origin";
@@ -49,7 +49,7 @@ export function handleCanonicalRedirect(request, options) {
     return null;
   }
   const target = `https://${canonical}${url.pathname}${url.search}`;
-  const headers = new Headers({ Location: target });
+  const headers = new Headers({ Location: target, "Cache-Control": "public, max-age=3600" });
   if (url.protocol === "https:") {
     headers.set("Strict-Transport-Security", DEFAULT_HSTS);
   }
@@ -76,6 +76,10 @@ export function handleWorkersDevRobots(request) {
   if (url.protocol === "https:") {
     headers.set("Strict-Transport-Security", DEFAULT_HSTS);
   }
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    headers.set("Allow", "GET, HEAD");
+    return new Response("Method Not Allowed", { status: 405, headers });
+  }
   return new Response(request.method === "HEAD" ? null : "User-agent: *\nDisallow: /\n", {
     status: 200,
     headers,
@@ -98,10 +102,10 @@ function toUrl(input) {
  * Leaves non-HTTPS responses and responses that already set HSTS untouched.
  * @param {Response} response
  * @param {URL | string | Request} urlOrRequest
- * @param {string} [hsts="max-age=31536000"]
+ * @param {string} [hsts=DEFAULT_HSTS]
  * @returns {Response}
  */
-export function withHsts(response, urlOrRequest, hsts = "max-age=31536000") {
+export function withHsts(response, urlOrRequest, hsts = DEFAULT_HSTS) {
   const url = toUrl(urlOrRequest);
   if (url.protocol !== "https:" || response.headers.has("Strict-Transport-Security")) {
     return response;

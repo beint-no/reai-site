@@ -131,6 +131,7 @@ export function createReaiClients(env, options = {}) {
   const publicApi = createPublicApiClientFromEnv(env, {
     optional: true,
     ...(options.baseUrlKey ? { baseUrlKey: options.baseUrlKey } : {}),
+    ...(options.fallbackBaseUrlKeys ? { fallbackBaseUrlKeys: options.fallbackBaseUrlKeys } : {}),
     ...(options.publicApiTokenKey ? { tokenKey: options.publicApiTokenKey } : {}),
     ...(options.fallbackPublicApiTokenKeys ? { fallbackTokenKeys: options.fallbackPublicApiTokenKeys } : {}),
     ...(options.tenantIdKey ? { tenantIdKey: options.tenantIdKey } : {}),

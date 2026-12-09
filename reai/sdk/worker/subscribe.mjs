@@ -36,7 +36,7 @@ export function parseListHandles(raw, maxHandles = 50) {
  * @param {number} maxBytes
  * @returns {Promise<string | null>}
  */
-async function readBoundedText(request, maxBytes) {
+export async function readBoundedText(request, maxBytes) {
   const reader = request.body?.getReader();
   if (!reader) return "";
   const decoder = new TextDecoder();
@@ -83,7 +83,7 @@ export async function parseSubscribeBody(request, maxBytes = 4096) {
     const form = new URLSearchParams(text);
     /** @type {Record<string, any>} */
     const body = Object.fromEntries(form);
-    body["consent"] = body["consent"] === "true";
+    body["consent"] = body["consent"] === "true" || body["consent"] === "on";
     if (body["welcomeDiscount"] != null) {
       if (body["welcomeDiscount"] !== "true" && body["welcomeDiscount"] !== "false") {
         return { ok: false, error: "invalid_form", formPost: true };
@@ -135,14 +135,24 @@ export function validateSubscribeIdentity(body) {
   return { email, ...(name ? { name } : {}) };
 }
 
+function parseOptionalLocale(raw) {
+  if (raw == null) return undefined;
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  if (trimmed.length > 35 || !/^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(trimmed)) return null;
+  return trimmed;
+}
+
 /**
- * Validate a newsletter subscription payload (identity + optional `welcomeDiscount`, `lists`, `removeLists`).
+ * Validate a newsletter subscription payload (identity + optional `welcomeDiscount`, `lists`, `removeLists`, `locale`).
  * Returns a normalized Site API payload fragment or `null` when invalid.
  * @param {any} body
  * @returns {{
  *   email: string,
  *   consent: true,
  *   name?: string,
+ *   locale?: string,
  *   welcomeDiscount?: true,
  *   lists?: string[],
  *   removeLists?: string[],
@@ -154,6 +164,8 @@ export function validateNewsletterPayload(body) {
   if (body.welcomeDiscount != null && typeof body.welcomeDiscount !== "boolean") {
     return null;
   }
+  const locale = parseOptionalLocale(body.locale);
+  if (locale === null) return null;
   const lists = parseListHandles(body.lists);
   const removeLists = parseListHandles(body.removeLists);
   if (!lists || !removeLists || lists.some((handle) => removeLists.includes(handle))) {
@@ -163,6 +175,7 @@ export function validateNewsletterPayload(body) {
     email: identity.email,
     consent: true,
     ...(identity.name ? { name: identity.name } : {}),
+    ...(locale ? { locale } : {}),
     ...(body.welcomeDiscount === true ? { welcomeDiscount: true } : {}),
     ...(lists.length ? { lists } : {}),
     ...(removeLists.length ? { removeLists } : {}),
@@ -170,10 +183,10 @@ export function validateNewsletterPayload(body) {
 }
 
 /**
- * Validate a back-in-stock notification signup payload (identity + UUID `variantId`).
+ * Validate a back-in-stock notification signup payload (identity + UUID `variantId` + optional `locale`).
  * Returns a normalized Site API payload fragment or `null` when invalid.
  * @param {any} body
- * @returns {{ variantId: string, email: string, consent: true, name?: string } | null}
+ * @returns {{ variantId: string, email: string, consent: true, name?: string, locale?: string } | null}
  */
 export function validateStockSubscribePayload(body) {
   const identity = validateSubscribeIdentity(body);
@@ -181,10 +194,13 @@ export function validateStockSubscribePayload(body) {
   if (typeof body.variantId !== "string" || !UUID_RE.test(body.variantId)) {
     return null;
   }
+  const locale = parseOptionalLocale(body.locale);
+  if (locale === null) return null;
   return {
     variantId: body.variantId,
     email: identity.email,
     consent: true,
     ...(identity.name ? { name: identity.name } : {}),
+    ...(locale ? { locale } : {}),
   };
 }

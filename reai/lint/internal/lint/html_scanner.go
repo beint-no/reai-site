@@ -1,6 +1,7 @@
 package lint
 
 import (
+	"encoding/json/v2"
 	"fmt"
 	"strings"
 )
@@ -38,25 +39,16 @@ func ruleEnabled(ruleID, prefix string) bool {
 }
 
 func isInlineEventAttr(name string) bool {
-	if len(name) < 6 || len(name) > 11 || asciiLower[name[0]] != 'o' || asciiLower[name[1]] != 'n' {
+	if len(name) < 5 || len(name) > 32 || asciiLower[name[0]] != 'o' || asciiLower[name[1]] != 'n' {
 		return false
 	}
-	switch len(name) {
-	case 6:
-		return equalFoldASCII(name, "onload") || equalFoldASCII(name, "onblur")
-	case 7:
-		return equalFoldASCII(name, "onclick") || equalFoldASCII(name, "onerror") ||
-			equalFoldASCII(name, "oninput") || equalFoldASCII(name, "onfocus") || equalFoldASCII(name, "onkeyup")
-	case 8:
-		return equalFoldASCII(name, "onsubmit") || equalFoldASCII(name, "onchange")
-	case 9:
-		return equalFoldASCII(name, "onkeydown")
-	case 10:
-		return equalFoldASCII(name, "onmouseout")
-	case 11:
-		return equalFoldASCII(name, "onmouseover")
+	for i := 2; i < len(name); i++ {
+		c := asciiLower[name[i]]
+		if c < 'a' || c > 'z' {
+			return false
+		}
 	}
-	return false
+	return true
 }
 
 func isDeprecatedHTMLTag(name string) bool {
@@ -1001,6 +993,23 @@ func scanHTMLFile(repo *RepoContext, f SourceFile, rulePrefix string, out []Find
 					if closeRel < 0 {
 						i = n
 					} else {
+						if !hasSrc && equalFoldASCII(trimSpaceASCII(typeVal), "application/ld+json") && ruleEnabled("html/valid-jsonld", rulePrefix) {
+							body := trimSpaceASCII(s[i : i+closeRel])
+							if len(body) > 0 && !strings.Contains(body, "${") && !strings.Contains(body, "{{") {
+								var v any
+								if err := json.Unmarshal([]byte(body), &v); err != nil {
+									out = append(out, Finding{
+										Rule:     "html/valid-jsonld",
+										Severity: SeverityError,
+										Repo:     repo.Name,
+										File:     f.RelPath,
+										Line:     lineAt(lt),
+										Message:  fmt.Sprintf("invalid JSON-LD inside <script type=\"application/ld+json\">: %v", err),
+										Hint:     "fix the JSON syntax error so search engines can parse the structured data",
+									})
+								}
+							}
+						}
 						gt := strings.IndexByte(s[i+closeRel:], '>')
 						if gt < 0 {
 							i = n

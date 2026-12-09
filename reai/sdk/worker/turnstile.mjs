@@ -24,6 +24,7 @@ export async function verifyTurnstileToken(options) {
   const token = typeof options.token === "string" ? options.token.trim() : "";
   const secret = typeof options.secret === "string" ? options.secret.trim() : "";
   if (!token) return { ok: false, errorCodes: ["missing-input-response"] };
+  if (token.length > 2048) return { ok: false, errorCodes: ["invalid-input-response"] };
   if (!secret) return { ok: false, errorCodes: ["missing-input-secret"] };
 
   const form = new URLSearchParams({ secret, response: token });

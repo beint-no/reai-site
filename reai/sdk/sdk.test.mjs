@@ -8,6 +8,7 @@ import {
   SPECULATION_RULES_PATH,
   ReaiPublicApiClient,
   ReaiPublicApiError,
+  ReaiSiteClient,
   SDK_PACKAGE,
   SDK_VERSION,
   applySecurityHeaders,
@@ -954,7 +955,7 @@ test("withHsts sets HSTS only on HTTPS responses without overriding existing hea
   assert.equal(httpRes.headers.get("Strict-Transport-Security"), null);
 
   const httpsRes = withHsts(new Response("ok"), "https://example.com/");
-  assert.equal(httpsRes.headers.get("Strict-Transport-Security"), "max-age=31536000");
+  assert.equal(httpsRes.headers.get("Strict-Transport-Security"), "max-age=31536000; includeSubDomains");
 
   const existing = withHsts(
     new Response("ok", { headers: { "Strict-Transport-Security": "max-age=60" } }),
@@ -1023,7 +1024,7 @@ test("v2.8.0 hardening: Request inputs, env.REAI_CANONICAL_HOST, bounded subscri
   assert.equal(finalized.headers.get("Strict-Transport-Security"), "max-age=31536000; includeSubDomains");
   assert.equal(finalized.headers.get("X-Robots-Tag"), "noindex, nofollow");
   const hstsReq = withHsts(new Response("ok"), new Request("https://example.no/"));
-  assert.equal(hstsReq.headers.get("Strict-Transport-Security"), "max-age=31536000");
+  assert.equal(hstsReq.headers.get("Strict-Transport-Security"), "max-age=31536000; includeSubDomains");
 
   const staticWorker = createStaticSiteWorker();
   const redirectRes = await staticWorker.fetch(
@@ -1123,4 +1124,84 @@ test("createStaticSiteWorker caches native 301 redirects from _redirects and res
   const missing = await worker.fetch(new Request("https://example.no/missing"), env, {});
   assert.equal(missing.status, 404);
   assert.equal(missing.headers.get("Cache-Control"), "no-store");
+});
+
+test("v2.12.0 hardening: cache in-flight dedup, checkbox on + locale, turnstile token bound, dom SVG/JS URI guard, robots 405, ReaiSiteClient https + status", async () => {
+  // 1. Cache in-flight deduplication
+  let fetchCalls = 0;
+  const cache = createIsolatedSiteCache({
+    origin: "https://shop.no",
+    apiBaseUrl: "https://app.reai.no",
+    credential: "tok",
+    cache: /** @type {any} */ ({ match: async () => undefined, put: async () => undefined }),
+  });
+  const [r1, r2] = await Promise.all([
+    cache.getOrFetch("storefront", async () => {
+      fetchCalls++;
+      await new Promise((resolve) => setTimeout(resolve, 15));
+      return { status: 200, data: { ok: true } };
+    }),
+    cache.getOrFetch("storefront", async () => {
+      fetchCalls++;
+      return { status: 200, data: { ok: true } };
+    }),
+  ]);
+  assert.equal(fetchCalls, 1);
+  assert.deepEqual(r1, { ok: true });
+  assert.deepEqual(r2, { ok: true });
+
+  // 2. HTML form checkbox "on" + optional locale
+  const formReq = new Request("https://shop.no/api/newsletter", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: "email=buyer@aiak.no&consent=on&locale=nb-NO",
+  });
+  const parsed = await parseSubscribeBody(formReq);
+  assert.equal(parsed.ok, true);
+  if (parsed.ok) {
+    assert.deepEqual(validateNewsletterPayload(parsed.body), {
+      email: "buyer@aiak.no",
+      consent: true,
+      locale: "nb-NO",
+    });
+  }
+
+  // 3. Turnstile > 2048 byte token rejected before fetch
+  let turnstileCalled = false;
+  const overToken = await verifyTurnstileToken({
+    token: "a".repeat(2049),
+    secret: "sec",
+    fetch: async () => {
+      turnstileCalled = true;
+      return Response.json({ success: true });
+    },
+  });
+  assert.equal(overToken.ok, false);
+  assert.equal(turnstileCalled, false);
+
+  // 4. handleWorkersDevRobots rejects POST with 405
+  const postRobots = handleWorkersDevRobots(
+    new Request("https://demo.respiro.workers.dev/robots.txt", { method: "POST" }),
+  );
+  assert.equal(postRobots?.status, 405);
+
+  // 5. handleCanonicalRedirect includes Cache-Control
+  const redir = handleCanonicalRedirect(new Request("https://www.shop.no/"), { canonicalHost: "shop.no" });
+  assert.equal(redir?.status, 301);
+  assert.equal(redir?.headers.get("Cache-Control"), "public, max-age=3600");
+
+  // 6. ReaiSiteClient rejects remote http:// and exposes checkoutSessionStatus
+  assert.throws(() => new ReaiSiteClient({ baseUrl: "http://evil.example", token: "tok" }), /https:\/\//);
+  let statusUrl = "";
+  const client = new ReaiSiteClient({
+    baseUrl: "https://app.reai.no",
+    token: "tok",
+    fetch: async (input) => {
+      statusUrl = String(input);
+      return Response.json({ status: "PAID" });
+    },
+  });
+  const statusRes = await client.checkoutSessionStatus("abc123");
+  assert.equal(statusUrl, "https://app.reai.no/site/v1/commerce/checkout-sessions/abc123/status");
+  assert.equal(statusRes.response.status, 200);
 });

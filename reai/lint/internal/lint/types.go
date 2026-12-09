@@ -87,9 +87,10 @@ type WranglerConfig struct {
 	Name              string
 	AccountID         string
 	Main              string
-	Schema            string
-	CompatibilityDate string
-	WorkersDev        *bool
+	Schema             string
+	CompatibilityDate  string
+	CompatibilityFlags []string
+	WorkersDev         *bool
 	Observability     *bool
 	Assets            *WranglerAssets
 	Routes            []WranglerRoute
@@ -165,9 +166,11 @@ type RepoContext struct {
 	FrontendHTML    []SourceFile
 	FrontendCSS     []SourceFile
 	FrontendJS      []SourceFile
-	RedirectsFiles  []SourceFile
-	HeadersFiles    []SourceFile
-	PublicJSONFiles []SourceFile
+	RedirectsFiles       []SourceFile
+	HeadersFiles         []SourceFile
+	PublicJSONFiles      []SourceFile
+	PublicSVGFiles       []SourceFile
+	OversizedPublicFiles []PublicAsset
 	// PublicFiles maps each discovered public root (e.g. "public" or "demo/public")
 	// to the set of root-relative file paths ("/styles.css", "/assets/logo.svg") present on disk.
 	PublicFiles   map[string]map[string]bool

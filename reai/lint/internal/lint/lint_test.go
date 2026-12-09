@@ -1302,3 +1302,53 @@ export default ({ mode }: Mode) => ({
 		t.Error("an unevaluable cloudflare.config.ts must be reported")
 	}
 }
+
+func TestV212BuildTimeAndSecurityRules(t *testing.T) {
+	dir := t.TempDir()
+	write := func(rel, body string) {
+		t.Helper()
+		p := filepath.Join(dir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("wrangler.jsonc", `{
+		"$schema": "https://unpkg.com/wrangler/config-schema.json",
+		"name": "v212-bad",
+		"main": "src/worker.js",
+		"compatibility_date": "2026-12-01",
+		"observability": { "enabled": true },
+		"assets": { "directory": "./public", "binding": "ASSETS" }
+	}`)
+	write("src/worker.js", `import crypto from "node:crypto";
+export default { async fetch() { return new Response(String(Boolean(crypto))); } };
+`)
+	write("public/index.html", `<!doctype html><html lang="nb"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Test"><title>Test</title><script type="application/ld+json">{"@type":"WebSite",}</script></head><body><button type="button" onpointerdown="x()">Hi</button></body></html>`)
+	write("public/logo.svg", `<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>`)
+	write("public/_headers", "/*\n  Cache-Control: public, max-age=31536000, immutable\n")
+	write("public/_redirects", "/"+strings.Repeat("a", 1005)+" /b 301\n")
+
+	hub, err := DiscoverSingleRepo(dir, DefaultPolicy())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]bool{}
+	for _, f := range Run(hub, Options{}) {
+		got[f.Rule] = true
+	}
+	for _, want := range []string{
+		"worker/node-compat-flag",
+		"assets/no-svg-script",
+		"assets/headers-no-immutable-html",
+		"wrangler/assets-limits",
+		"html/valid-jsonld",
+		"html/no-inline-event-handlers",
+	} {
+		if !got[want] {
+			t.Errorf("expected rule %s to fire; got %v", want, got)
+		}
+	}
+}

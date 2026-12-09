@@ -109,10 +109,16 @@ export class ReaiSiteClient {
    */
   constructor(options) {
     if (!options.token) throw new TypeError("token is required");
-    this.#baseUrl = (options.baseUrl || "https://app.reai.no").replace(
-      /\/$/,
-      "",
-    );
+    const rawBase = (options.baseUrl || "https://app.reai.no").replace(/\/$/, "");
+    const parsedBase = new URL(rawBase);
+    if (
+      parsedBase.protocol !== "https:" &&
+      parsedBase.hostname !== "localhost" &&
+      parsedBase.hostname !== "127.0.0.1"
+    ) {
+      throw new TypeError(`ReAI Site API baseUrl must use https:// (got ${parsedBase.origin})`);
+    }
+    this.#baseUrl = rawBase;
     this.#token = String(options.token).trim();
     if (!this.#token) throw new TypeError("token is required");
     const fetchImpl = options.fetch || globalThis.fetch.bind(globalThis);
@@ -153,7 +159,12 @@ export class ReaiSiteClient {
       (this.#timeoutMs > 0 && typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
         ? AbortSignal.timeout(this.#timeoutMs)
         : undefined);
-    return this.#fetch(url.href, signal ? { ...init, headers, signal } : { ...init, headers });
+    return this.#fetch(
+      url.href,
+      signal
+        ? { redirect: "manual", ...init, headers, signal }
+        : { redirect: "manual", ...init, headers },
+    );
   }
 
   /** @returns {Promise<SiteApiResponse<SiteDelivery>>} */
@@ -409,13 +420,26 @@ export class ReaiSiteClient {
     return this.cartQuote(body, context);
   }
 
-  /** @param {string} handle @param {number} [offset] */
-  async productReviews(handle, offset = 0) {
-    const path = `${expandPath(PRODUCT_PATH, { handle })}/reviews`;
-    return new SiteApiResponse(await this.#request(path, { limit: "5", offset: String(offset) }));
+  /**
+   * Poll authoritative checkout session payment/order status.
+   * @param {string} id
+   * @returns {Promise<SiteApiResponse<import("./site-api.d.ts").components["schemas"]["SiteCheckoutStatusDto"]>>}
+   */
+  async checkoutSessionStatus(id) {
+    return new SiteApiResponse(
+      await this.#request(expandPath("/site/v1/commerce/checkout-sessions/{id}/status", { id })),
+    );
   }
 
-  /** @param {string} handle @param {{ author: string, rating: number, body: string }} review */
+  /** @param {string} handle @param {number} [offset] @param {number} [limit] */
+  async productReviews(handle, offset = 0, limit = 5) {
+    const path = `${expandPath(PRODUCT_PATH, { handle })}/reviews`;
+    return new SiteApiResponse(
+      await this.#request(path, { limit: String(limit), offset: String(offset) }),
+    );
+  }
+
+  /** @param {string} handle @param {{ author: string, rating: number, title?: string, body?: string }} review */
   async submitReview(handle, review) {
     const path = `${expandPath(PRODUCT_PATH, { handle })}/reviews`;
     return new SiteApiResponse(

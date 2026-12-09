@@ -53,6 +53,7 @@ export { verifyTurnstileToken } from "./worker/turnstile.mjs";
 export {
   parseListHandles,
   parseSubscribeBody,
+  readBoundedText,
   validateNewsletterPayload,
   validateStockSubscribePayload,
   validateSubscribeIdentity,
