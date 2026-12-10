@@ -209,6 +209,7 @@ func scanHTMLFile(repo *RepoContext, f SourceFile, rulePrefix string, out []Find
 		reportedPositiveTabindex bool
 		reportedUnlabeledIframe  bool
 		reportedButtonType       bool
+		reportedMissingAccName   bool
 		reportedImgDims          bool
 		reportedOgImage          bool
 		reportedCanonical        bool
@@ -449,6 +450,9 @@ func scanHTMLFile(repo *RepoContext, f SourceFile, rulePrefix string, out []Find
 			loadingVal       string
 			fetchPriorityVal string
 			hasLangAttr      bool
+			hasAriaName      bool
+			isAriaHidden     bool
+			isHidden         bool
 		)
 
 		for _, a := range attrs {
@@ -556,6 +560,8 @@ func scanHTMLFile(repo *RepoContext, f SourceFile, rulePrefix string, out []Find
 					targetVal = a.val
 				} else if equalFoldASCII(an, "height") {
 					hasHeight = true
+				} else if equalFoldASCII(an, "hidden") {
+					isHidden = true
 				}
 			case 7:
 				if equalFoldASCII(an, "charset") {
@@ -587,10 +593,20 @@ func scanHTMLFile(repo *RepoContext, f SourceFile, rulePrefix string, out []Find
 			case 10:
 				if equalFoldASCII(an, "http-equiv") {
 					httpEquiv = a.val
+				} else if equalFoldASCII(an, "aria-label") && trimSpaceASCII(a.val) != "" {
+					hasAriaName = true
+				}
+			case 11:
+				if equalFoldASCII(an, "aria-hidden") && equalFoldASCII(trimSpaceASCII(a.val), "true") {
+					isAriaHidden = true
 				}
 			case 13:
 				if equalFoldASCII(an, "fetchpriority") {
 					fetchPriorityVal = a.val
+				}
+			case 15:
+				if equalFoldASCII(an, "aria-labelledby") && trimSpaceASCII(a.val) != "" {
+					hasAriaName = true
 				}
 			}
 		}
@@ -710,6 +726,22 @@ func scanHTMLFile(repo *RepoContext, f SourceFile, rulePrefix string, out []Find
 				}
 				if !selfClosing {
 					aDepth++
+					if !reportedMissingAccName && hasHref && !hasAriaName && trimSpaceASCII(titleVal) == "" && !isAriaHidden && !isHidden && ruleEnabled("html/accessible-interactive-name", rulePrefix) {
+						if closeRel := indexFoldASCII(s[i:], "</a"); closeRel >= 0 {
+							if !hasAccessibleInnerName(s[i : i+closeRel]) {
+								reportedMissingAccName = true
+								out = append(out, Finding{
+									Rule:     "html/accessible-interactive-name",
+									Severity: SeverityError,
+									Repo:     repo.Name,
+									File:     f.RelPath,
+									Line:     lineAt(lt),
+									Message:  "<a> link has no visible text, aria-label, title, or non-empty image alt text",
+									Hint:     "add visible text or aria-label=\"...\" so screen readers can announce the link destination (WCAG 2.4.4 / 4.1.2)",
+								})
+							}
+						}
+					}
 				}
 				if !reportedNoopener && equalFoldASCII(targetVal, "_blank") && !containsWordFoldASCII(relVal, "noopener") && ruleEnabled("html/link-noopener", rulePrefix) {
 					reportedNoopener = true
@@ -1067,6 +1099,22 @@ func scanHTMLFile(repo *RepoContext, f SourceFile, rulePrefix string, out []Find
 				}
 				if !selfClosing {
 					buttonDepth++
+					if !reportedMissingAccName && !hasAriaName && trimSpaceASCII(titleVal) == "" && !isAriaHidden && !isHidden && ruleEnabled("html/accessible-interactive-name", rulePrefix) {
+						if closeRel := indexFoldASCII(s[i:], "</button"); closeRel >= 0 {
+							if !hasAccessibleInnerName(s[i : i+closeRel]) {
+								reportedMissingAccName = true
+								out = append(out, Finding{
+									Rule:     "html/accessible-interactive-name",
+									Severity: SeverityError,
+									Repo:     repo.Name,
+									File:     f.RelPath,
+									Line:     lineAt(lt),
+									Message:  "<button> has no visible text, aria-label, title, or non-empty image alt text",
+									Hint:     "add visible text or aria-label=\"...\" on icon-only buttons so screen readers can announce the action (WCAG 4.1.2)",
+								})
+							}
+						}
+					}
 				}
 				if !reportedButtonType && !hasType && ruleEnabled("html/button-type", rulePrefix) {
 					reportedButtonType = true
@@ -1252,4 +1300,63 @@ func findHTMLJSLeak(text string) (string, int) {
 		return trimmed, strings.Index(text, trimmed)
 	}
 	return "", -1
+}
+
+// hasAccessibleInnerName reports whether the inner HTML of a <button> or <a href>
+// provides an accessible name via visible text, non-empty img alt, aria-label, or SVG <title>.
+func hasAccessibleInnerName(inner string) bool {
+	if strings.Contains(inner, "${") || strings.Contains(inner, "{{") {
+		return true
+	}
+	n := len(inner)
+	inSVG := false
+	for i := 0; i < n; {
+		if inner[i] == '<' {
+			if strings.HasPrefix(inner[i:], "<!--") {
+				end := strings.Index(inner[i+4:], "-->")
+				if end < 0 {
+					return false
+				}
+				i = i + 4 + end + 3
+				continue
+			}
+			gt := strings.IndexByte(inner[i:], '>')
+			if gt < 0 {
+				return false
+			}
+			tag := inner[i+1 : i+gt]
+			lowerTag := strings.ToLower(tag)
+			trimmedTag := strings.TrimSpace(lowerTag)
+			if strings.HasPrefix(trimmedTag, "svg") && (len(trimmedTag) == 3 || isSpaceByte[trimmedTag[3]] || trimmedTag[3] == '/') {
+				inSVG = true
+			} else if strings.HasPrefix(trimmedTag, "/svg") {
+				inSVG = false
+			} else if inSVG && strings.HasPrefix(trimmedTag, "title") {
+				if closeRel := indexFoldASCII(inner[i+gt+1:], "</title"); closeRel >= 0 {
+					if trimSpaceASCII(inner[i+gt+1:i+gt+1+closeRel]) != "" {
+						return true
+					}
+				}
+			}
+			// Check non-empty alt="...", aria-label="...", or aria-labelledby="..." on child elements (e.g. <img> / <svg>).
+			for _, attr := range [...]string{"alt=", "aria-label=", "aria-labelledby="} {
+				if idx := strings.Index(lowerTag, attr); idx >= 0 {
+					rest := strings.TrimSpace(tag[idx+len(attr):])
+					if len(rest) >= 2 && (rest[0] == '"' || rest[0] == '\'') {
+						q := rest[0]
+						if endQ := strings.IndexByte(rest[1:], q); endQ > 0 && trimSpaceASCII(rest[1:1+endQ]) != "" {
+							return true
+						}
+					}
+				}
+			}
+			i += gt + 1
+			continue
+		}
+		if !inSVG && !isSpaceByte[inner[i]] {
+			return true
+		}
+		i++
+	}
+	return false
 }

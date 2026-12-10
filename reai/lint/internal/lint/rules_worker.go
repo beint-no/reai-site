@@ -25,6 +25,8 @@ var (
 	openRedirectCallRe    = regexp.MustCompile(`Response\.redirect\s*\(\s*(?:[a-zA-Z_$][\w$]*\.)?searchParams\.get\s*\(|["']Location["']\s*[,:]\s*(?:[a-zA-Z_$][\w$]*\.)?searchParams\.get\s*\(`)
 	mathRandomSecLineRe   = regexp.MustCompile(`(?i)\b(?:token|secret|nonce|session|csrf|code|otp|key|password|salt|state|signature)\w*\b[^\n]*Math\.random\s*\(`)
 	insecureCookieLineRe  = regexp.MustCompile(`(?i)["'` + "`" + `][^"'` + "`" + `\n]*(?:session|auth|token|admin)[a-z0-9_-]*=[^"'` + "`" + `\n]*["'` + "`" + `]`)
+	weakHashDigestRe      = regexp.MustCompile(`(?i)crypto\.subtle\.digest\s*\(\s*(?:["'](?:md5|sha-?1)["']|\{\s*name\s*:\s*["'](?:md5|sha-?1)["']\s*\})`)
+	publicCacheControlRe  = regexp.MustCompile(`(?i)["']cache-control["']\s*[,:]\s*["'][^"'\n]*\bpublic\b`)
 	cachedPublicAPIRe     = regexp.MustCompile(`(?i)caches\.default\.put\s*\([^)]*(?:/api/|invoice|subscription|customer)`)
 	errorStackLeakRe      = regexp.MustCompile(`\b(?:error|err)\.stack\b`)
 	nodeOnlyFSImportRe    = regexp.MustCompile(`from\s+["'](?:node:)?(?:fs|child_process)["']`)
@@ -1248,6 +1250,73 @@ func workerRules() []Rule {
 								Line:     idx + 1,
 								Message:  "sets a session/auth/token cookie without HttpOnly and SameSite attributes",
 								Hint:     "always include `HttpOnly; SameSite=Lax` (plus `Secure` on HTTPS) on session and auth cookies",
+							})
+							break
+						}
+					}
+				}
+				return out
+			},
+		},
+		{
+			ID:          "worker/no-weak-hash",
+			Severity:    SeverityError,
+			Description: "Prohibit weak MD5 / SHA-1 hashes in Web Crypto digest() calls in Worker code; use SHA-256 or stronger",
+			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
+				var out []Finding
+				for _, f := range repo.WorkerSources {
+					if isVendoredReaiPath(f.RelPath) || strings.Contains(f.RelPath, ".test.") {
+						continue
+					}
+					if !strings.Contains(f.Content, "crypto.subtle.digest") {
+						continue
+					}
+					if loc := weakHashDigestRe.FindStringIndex(f.Content); loc != nil {
+						out = append(out, Finding{
+							Rule:     "worker/no-weak-hash",
+							Severity: SeverityError,
+							Repo:     repo.Name,
+							File:     f.RelPath,
+							Line:     lineNumberAt(f.Content, loc[0]),
+							Message:  "uses weak hash algorithm (MD5 or SHA-1) in crypto.subtle.digest()",
+							Hint:     `use "SHA-256" (or "SHA-384" / "SHA-512") in crypto.subtle.digest()`,
+						})
+					}
+				}
+				return out
+			},
+		},
+		{
+			ID:          "worker/no-cache-set-cookie",
+			Severity:    SeverityError,
+			Description: "Prohibit setting Cache-Control: public alongside Set-Cookie in the same Worker response headers",
+			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
+				var out []Finding
+				for _, f := range repo.WorkerSources {
+					if isVendoredReaiPath(f.RelPath) || strings.Contains(f.RelPath, ".test.") {
+						continue
+					}
+					lower := strings.ToLower(f.Content)
+					if !strings.Contains(lower, "set-cookie") || !strings.Contains(lower, "cache-control") {
+						continue
+					}
+					lines := strings.Split(f.Content, "\n")
+					for idx, line := range lines {
+						if !strings.Contains(strings.ToLower(line), "set-cookie") {
+							continue
+						}
+						start := max(0, idx-5)
+						end := min(len(lines), idx+6)
+						window := strings.Join(lines[start:end], "\n")
+						if publicCacheControlRe.MatchString(window) {
+							out = append(out, Finding{
+								Rule:     "worker/no-cache-set-cookie",
+								Severity: SeverityError,
+								Repo:     repo.Name,
+								File:     f.RelPath,
+								Line:     idx + 1,
+								Message:  "sets Cache-Control: public in the same response block as Set-Cookie (risks caching cookies across visitors)",
+								Hint:     `always set "Cache-Control": "no-store" (or "private, no-store") on responses that emit Set-Cookie`,
 							})
 							break
 						}

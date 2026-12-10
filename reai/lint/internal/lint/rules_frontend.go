@@ -257,6 +257,11 @@ func frontendRules() []Rule {
 			Description: "Every <button> must declare an explicit type attribute (button, submit, or reset) to prevent accidental form submission",
 		},
 		{
+			ID:          "html/accessible-interactive-name",
+			Severity:    SeverityError,
+			Description: "Every <button> and <a href> must have an accessible name (visible text, aria-label, aria-labelledby, title, or non-empty alt)",
+		},
+		{
 			ID:          "html/viewport-meta",
 			Severity:    SeverityError,
 			Description: "Every full HTML document must declare <meta name=\"viewport\"> without disabling user zoom",

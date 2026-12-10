@@ -1565,3 +1565,100 @@ func TestV214EvergreenBuildTimeRules(t *testing.T) {
 		}
 	}
 }
+
+func TestV215EvergreenSafetyAndA11yRules(t *testing.T) {
+	dir := t.TempDir()
+	write := func(rel, body string) {
+		t.Helper()
+		p := filepath.Join(dir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("wrangler.jsonc", `{
+		"$schema": "https://unpkg.com/wrangler/config-schema.json",
+		"name": "v215-bad",
+		"main": "src/worker.js",
+		"compatibility_date": "2026-12-01",
+		"observability": { "enabled": true }
+	}`)
+	write("src/worker.js", `export default {
+  async fetch() {
+    await crypto.subtle.digest("SHA-1", new Uint8Array(4));
+    return new Response("ok", {
+      headers: {
+        "Cache-Control": "public, max-age=300",
+        "Set-Cookie": "sid=abc; HttpOnly; SameSite=Lax",
+      },
+    });
+  },
+};
+`)
+	write("public/index.html", `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Test"><title>Test</title></head><body><button type="button"><svg viewBox="0 0 16 16"><path d="M0 0"/></svg></button></body></html>`)
+
+	hub, err := DiscoverSingleRepo(dir, DefaultPolicy())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]bool{}
+	for _, f := range Run(hub, Options{}) {
+		got[f.Rule] = true
+	}
+	for _, want := range []string{
+		"html/accessible-interactive-name",
+		"worker/no-weak-hash",
+		"worker/no-cache-set-cookie",
+	} {
+		if !got[want] {
+			t.Errorf("expected rule %s to fire; got %v", want, got)
+		}
+	}
+
+	// Clean repo must produce zero findings.
+	cleanDir := t.TempDir()
+	writeClean := func(rel, body string) {
+		t.Helper()
+		p := filepath.Join(cleanDir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeClean("wrangler.jsonc", `{
+		"$schema": "https://unpkg.com/wrangler/config-schema.json",
+		"name": "v215-good",
+		"main": "src/worker.js",
+		"compatibility_date": "2026-12-01",
+		"observability": { "enabled": true }
+	}`)
+	writeClean("src/worker.js", `export default {
+  async fetch() {
+    await crypto.subtle.digest("SHA-256", new Uint8Array(4));
+    return new Response("ok", {
+      headers: {
+        "Cache-Control": "no-store",
+        "Set-Cookie": "sid=abc; HttpOnly; SameSite=Lax; Secure",
+      },
+    });
+  },
+};
+`)
+	writeClean("public/index.html", `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="OK"><title>OK</title></head><body><button type="button" aria-label="Close"><svg viewBox="0 0 16 16"><path d="M0 0"/></svg></button><a href="/home"><img src="/logo.svg" alt="Home" width="24" height="24"></a></body></html>`)
+	writeClean("public/logo.svg", `<svg xmlns="http://www.w3.org/2000/svg"></svg>`)
+
+	cleanHub, err := DiscoverSingleRepo(cleanDir, DefaultPolicy())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range Run(cleanHub, Options{}) {
+		switch f.Rule {
+		case "html/accessible-interactive-name", "worker/no-weak-hash", "worker/no-cache-set-cookie":
+			t.Errorf("unexpected finding on clean repo: %+v", f)
+		}
+	}
+}
