@@ -10,5 +10,6 @@ Site administration uses the [Public API (`/api/sites/*`)](https://app.reai.no/o
 4. Publish selected catalog products to the Site (`/api/sites/{siteId}/products`) and organize ordered collections (`/api/sites/{siteId}/commerce/collections`).
 5. Manage topic-based newsletter lists (`/api/email-marketing/lists`) when a storefront offers multiple signup lists.
 6. Issue a Site credential (`POST /api/sites/{siteId}/credentials`) and bind it as `REAI_SITE_CREDENTIAL` on the storefront Worker.
+7. If the Worker also calls tenant Public API routes (`/api/*`), mint a least-privilege token via ReAI Settings or `POST /api/access-tokens` (human owner/admin/accountant session only) and bind it as `REAI_API_TOKEN`.
 
 One tenant can run multiple Sites sharing one underlying product catalog while keeping per-Site publications, handles, collections, markets, shipping, checkout logos, and credentials independent.
