@@ -1352,3 +1352,112 @@ export default { async fetch() { return new Response(String(Boolean(crypto))); }
 		}
 	}
 }
+
+func TestV213D1AndSecretSafetyRules(t *testing.T) {
+	dir := t.TempDir()
+	write := func(rel, body string) {
+		t.Helper()
+		p := filepath.Join(dir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("wrangler.jsonc", `{
+		"$schema": "https://unpkg.com/wrangler/config-schema.json",
+		"name": "v213-bad",
+		"main": "src/worker.js",
+		"compatibility_date": "2026-12-01",
+		"observability": { "enabled": true },
+		"d1_databases": [
+			{ "binding": "DB", "database_name": "app-db", "database_id": "replace-me", "migrations_dir": "migrations" }
+		]
+	}`)
+	write("migrations/0001_init.sql", "CREATE TABLE a (id TEXT);")
+	write("migrations/0001_dup.sql", "CREATE TABLE b (id TEXT);")
+	write("tools/build-production.mjs", `const keys = ["name", "vars"];`)
+	write("src/worker.js", `export default {
+  async fetch(request, env) {
+    const token = request.headers.get("authorization");
+    if (token === env.ADMIN_TOKEN) {
+      const email = new URL(request.url).searchParams.get("email");
+      await env.DB.prepare(`+"`SELECT * FROM users WHERE email = '${email}'`"+`).all();
+    }
+    return new Response("ok");
+  },
+};
+`)
+	write("public/app.js", `const x = "ADMIN_TOKEN"; console.warn(x);`)
+
+	hub, err := DiscoverSingleRepo(dir, DefaultPolicy())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, f := range Run(hub, Options{}) {
+		got[f.Rule] += f.Message + "\n"
+	}
+	for _, want := range []string{
+		"wrangler/valid-d1-config",
+		"worker/no-raw-secret-compare",
+		"worker/no-d1-sql-interpolation",
+		"public-api/no-browser-token-leak",
+	} {
+		if got[want] == "" {
+			t.Errorf("expected rule %s to fire; got %v", want, got)
+		}
+	}
+	if !strings.Contains(got["wrangler/valid-d1-config"], "invalid database_id") ||
+		!strings.Contains(got["wrangler/valid-d1-config"], "duplicate D1 migration prefix") ||
+		!strings.Contains(got["wrangler/valid-d1-config"], "build-production.mjs") {
+		t.Errorf("expected all 3 D1 config checks to fire; got %q", got["wrangler/valid-d1-config"])
+	}
+
+	// Clean D1 + timingSafeEqual + parameterized SQL must have zero findings.
+	cleanDir := t.TempDir()
+	writeClean := func(rel, body string) {
+		t.Helper()
+		p := filepath.Join(cleanDir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeClean("wrangler.jsonc", `{
+		"$schema": "https://unpkg.com/wrangler/config-schema.json",
+		"name": "v213-good",
+		"main": "src/worker.js",
+		"compatibility_date": "2026-12-01",
+		"observability": { "enabled": true },
+		"d1_databases": [
+			{ "binding": "DB", "database_name": "app-db", "database_id": "9fa1e451-20b1-4b77-9f99-b419c215543d", "migrations_dir": "migrations" }
+		]
+	}`)
+	writeClean("migrations/0001_init.sql", "CREATE TABLE a (id TEXT);")
+	writeClean("tools/build-production.mjs", `const keys = ["name", "vars", "d1_databases"];`)
+	writeClean("src/worker.js", `const COLS = "id, email";
+export default {
+  async fetch(request, env) {
+    if (typeof env.ADMIN_TOKEN === "string" && env.ADMIN_TOKEN !== "") {
+      const whereClause = "WHERE email = ?";
+      await env.DB.prepare(`+"`SELECT ${COLS} FROM users ${whereClause}`"+`).bind("a@b.no").all();
+    }
+    return new Response("ok");
+  },
+};
+`)
+	cleanHub, err := DiscoverSingleRepo(cleanDir, DefaultPolicy())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range Run(cleanHub, Options{}) {
+		switch f.Rule {
+		case "wrangler/valid-d1-config", "worker/no-raw-secret-compare", "worker/no-d1-sql-interpolation":
+			t.Errorf("unexpected finding on clean repo: %+v", f)
+		}
+	}
+}

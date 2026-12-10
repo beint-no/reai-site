@@ -79,6 +79,14 @@ type WranglerAssets struct {
 	HasRunWorkerList bool
 }
 
+// WranglerD1Database represents a `d1_databases` binding in wrangler.jsonc.
+type WranglerD1Database struct {
+	Binding       string
+	DatabaseName  string
+	DatabaseID    string
+	MigrationsDir string
+}
+
 // WranglerConfig is a parsed wrangler*.jsonc file.
 type WranglerConfig struct {
 	RelPath           string
@@ -93,6 +101,7 @@ type WranglerConfig struct {
 	WorkersDev         *bool
 	Observability     *bool
 	Assets            *WranglerAssets
+	D1Databases       []WranglerD1Database
 	Routes            []WranglerRoute
 	Vars              map[string]string
 	PreviewVars       map[string]string

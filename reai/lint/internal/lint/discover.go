@@ -629,6 +629,12 @@ func parseWranglerJSONC(rel, abs string, data []byte) WranglerConfig {
 			HTMLHandling     string         `json:"html_handling"`
 			RunWorkerFirst   jsontext.Value `json:"run_worker_first"`
 		} `json:"assets"`
+		D1Databases []struct {
+			Binding       string `json:"binding"`
+			DatabaseName  string `json:"database_name"`
+			DatabaseID    string `json:"database_id"`
+			MigrationsDir string `json:"migrations_dir"`
+		} `json:"d1_databases"`
 		RateLimits []jsontext.Value `json:"ratelimits"`
 		Routes     []jsontext.Value `json:"routes"`
 	}
@@ -674,6 +680,14 @@ func parseWranglerJSONC(rel, abs string, data []byte) WranglerConfig {
 			}
 		}
 		cfg.Assets = a
+	}
+	for _, db := range raw.D1Databases {
+		cfg.D1Databases = append(cfg.D1Databases, WranglerD1Database{
+			Binding:       strings.TrimSpace(db.Binding),
+			DatabaseName:  strings.TrimSpace(db.DatabaseName),
+			DatabaseID:    strings.TrimSpace(db.DatabaseID),
+			MigrationsDir: strings.TrimSpace(db.MigrationsDir),
+		})
 	}
 	cfg.HasRateLimits = len(raw.RateLimits) > 0
 

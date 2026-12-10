@@ -4,7 +4,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
+)
+
+var (
+	d1UUIDRe            = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+	d1MigrationPrefixRe = regexp.MustCompile(`^(\d+)_.*\.sql$`)
 )
 
 func isSecretVarName(key string) bool {
@@ -451,6 +457,119 @@ func wranglerRules() []Rule {
 							})
 						}
 						seen[key] = true
+					}
+				}
+				return out
+			},
+		},
+		{
+			ID:          "wrangler/valid-d1-config",
+			Severity:    SeverityError,
+			Description: "Cloudflare D1 bindings in wrangler.jsonc must have valid UUID database_id, unique bindings, valid migrations_dir, and be preserved by build-production.mjs",
+			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
+				var out []Finding
+				hasAnyD1 := false
+				for _, w := range repo.Wranglers {
+					if w.ParseErr != nil || len(w.D1Databases) == 0 {
+						continue
+					}
+					hasAnyD1 = true
+					seenBindings := map[string]bool{}
+					baseDir := filepath.Dir(w.AbsPath)
+					for _, db := range w.D1Databases {
+						if db.Binding == "" {
+							out = append(out, Finding{
+								Rule:     "wrangler/valid-d1-config",
+								Severity: SeverityError,
+								Repo:     repo.Name,
+								File:     w.RelPath,
+								Message:  "d1_databases entry is missing binding name",
+								Hint:     `set "binding": "DB" on every d1_databases entry`,
+							})
+						} else if seenBindings[db.Binding] {
+							out = append(out, Finding{
+								Rule:     "wrangler/valid-d1-config",
+								Severity: SeverityError,
+								Repo:     repo.Name,
+								File:     w.RelPath,
+								Message:  fmt.Sprintf("duplicate D1 binding %q in d1_databases", db.Binding),
+								Hint:     "each d1_databases entry must use a distinct binding name",
+							})
+						} else {
+							seenBindings[db.Binding] = true
+						}
+						if db.DatabaseName == "" {
+							out = append(out, Finding{
+								Rule:     "wrangler/valid-d1-config",
+								Severity: SeverityError,
+								Repo:     repo.Name,
+								File:     w.RelPath,
+								Message:  fmt.Sprintf("D1 binding %q is missing database_name", db.Binding),
+								Hint:     "set database_name to the provisioned Cloudflare D1 database name",
+							})
+						}
+						if !w.IsTemplate && !d1UUIDRe.MatchString(db.DatabaseID) {
+							out = append(out, Finding{
+								Rule:     "wrangler/valid-d1-config",
+								Severity: SeverityError,
+								Repo:     repo.Name,
+								File:     w.RelPath,
+								Message:  fmt.Sprintf("D1 binding %q has invalid database_id %q (expected UUID)", db.Binding, db.DatabaseID),
+								Hint:     "provision the database with `wrangler d1 create <name>` and put its UUID in database_id",
+							})
+						}
+						if db.MigrationsDir != "" {
+							migDir := filepath.Join(baseDir, filepath.FromSlash(db.MigrationsDir))
+							entries, err := os.ReadDir(migDir)
+							if err != nil {
+								out = append(out, Finding{
+									Rule:     "wrangler/valid-d1-config",
+									Severity: SeverityError,
+									Repo:     repo.Name,
+									File:     w.RelPath,
+									Message:  fmt.Sprintf("D1 migrations_dir %q does not exist on disk", db.MigrationsDir),
+									Hint:     "create the migrations directory or update migrations_dir in wrangler.jsonc",
+								})
+							} else {
+								seenPrefix := map[string]string{}
+								for _, e := range entries {
+									if e.IsDir() {
+										continue
+									}
+									m := d1MigrationPrefixRe.FindStringSubmatch(e.Name())
+									if len(m) < 2 {
+										continue
+									}
+									prefix := m[1]
+									if prev, dup := seenPrefix[prefix]; dup {
+										out = append(out, Finding{
+											Rule:     "wrangler/valid-d1-config",
+											Severity: SeverityError,
+											Repo:     repo.Name,
+											File:     filepath.ToSlash(filepath.Join(filepath.Dir(w.RelPath), db.MigrationsDir, e.Name())),
+											Message:  fmt.Sprintf("duplicate D1 migration prefix %s (%s and %s)", prefix, prev, e.Name()),
+											Hint:     "give every D1 migration file a unique numeric prefix (e.g. 0001_, 0002_)",
+										})
+									}
+									seenPrefix[prefix] = e.Name()
+								}
+							}
+						}
+					}
+				}
+				if hasAnyD1 {
+					buildProdPath := filepath.Join(repo.AbsPath, "tools", "build-production.mjs")
+					if data, err := os.ReadFile(buildProdPath); err == nil {
+						if !strings.Contains(string(data), "d1_databases") {
+							out = append(out, Finding{
+								Rule:     "wrangler/valid-d1-config",
+								Severity: SeverityError,
+								Repo:     repo.Name,
+								File:     "tools/build-production.mjs",
+								Message:  `wrangler.jsonc binds d1_databases, but tools/build-production.mjs does not preserve "d1_databases"`,
+								Hint:     `include "d1_databases" in the copied wrangler config keys in tools/build-production.mjs so production CI deploys keep D1 bindings`,
+							})
+						}
 					}
 				}
 				return out
