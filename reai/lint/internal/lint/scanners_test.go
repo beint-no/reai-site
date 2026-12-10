@@ -87,7 +87,7 @@ func TestHTMLScannerCorrectnessAndEdgeCases(t *testing.T) {
   <a href="/catalog">Katalog</a>
   <button type="button">Legg i kurv</button>
   <iframe title="Kart over butikken" src="https://maps.example"></iframe>
-  <script>
+  <script nonce="test">
     const html = '<button>InsideJS</button><img src="http://bad.example/x.jpg"><div tabindex="9"></div>';
     document.body.dataset.sample = html;
   </script>

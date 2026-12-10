@@ -1461,3 +1461,107 @@ export default {
 		}
 	}
 }
+
+func TestV214EvergreenBuildTimeRules(t *testing.T) {
+	dir := t.TempDir()
+	write := func(rel, body string) {
+		t.Helper()
+		p := filepath.Join(dir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("wrangler.jsonc", `{
+		"$schema": "https://unpkg.com/wrangler/config-schema.json",
+		"name": "v214-bad",
+		"main": "src/worker.js",
+		"compatibility_date": "2026-12-01",
+		"observability": { "enabled": true },
+		"triggers": { "crons": ["bad cron"] }
+	}`)
+	write("src/worker.js", `export default {
+  async fetch(request) {
+    const url = new URL(request.url);
+    const sessionToken = Math.random().toString(36).slice(2);
+    if (url.pathname === "/go") {
+      return Response.redirect(url.searchParams.get("next"), 302);
+    }
+    return new Response("ok", {
+      headers: { "Set-Cookie": "admin_session=" + sessionToken + "; Path=/" },
+    });
+  },
+};
+`)
+	write("public/index.html", `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Test"><title>Test</title></head><body><script>window.x = 1;</script></body></html>`)
+
+	hub, err := DiscoverSingleRepo(dir, DefaultPolicy())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, f := range Run(hub, Options{}) {
+		got[f.Rule] += f.Message + "\n"
+	}
+	for _, want := range []string{
+		"wrangler/valid-cron-triggers",
+		"worker/no-open-redirect",
+		"worker/no-math-random-security",
+		"worker/no-insecure-cookie",
+		"html/no-inline-script",
+	} {
+		if got[want] == "" {
+			t.Errorf("expected rule %s to fire; got %v", want, got)
+		}
+	}
+	if !strings.Contains(got["wrangler/valid-cron-triggers"], "invalid cron trigger") ||
+		!strings.Contains(got["wrangler/valid-cron-triggers"], "scheduled()") {
+		t.Errorf("expected both cron syntax and scheduled() checks; got %q", got["wrangler/valid-cron-triggers"])
+	}
+
+	// Clean repo must produce zero findings for all 5 rules.
+	cleanDir := t.TempDir()
+	writeClean := func(rel, body string) {
+		t.Helper()
+		p := filepath.Join(cleanDir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeClean("wrangler.jsonc", `{
+		"$schema": "https://unpkg.com/wrangler/config-schema.json",
+		"name": "v214-good",
+		"main": "src/worker.js",
+		"compatibility_date": "2026-12-01",
+		"observability": { "enabled": true },
+		"triggers": { "crons": ["0 6 * * *"] }
+	}`)
+	writeClean("src/worker.js", `export default {
+  async fetch() {
+    const token = crypto.randomUUID();
+    return new Response("ok", {
+      headers: { "Set-Cookie": "admin_session=" + token + "; Path=/; HttpOnly; SameSite=Lax; Secure" },
+    });
+  },
+  async scheduled() {},
+};
+`)
+	writeClean("public/index.html", `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="OK"><title>OK</title><script type="application/ld+json">{"@type":"WebSite"}</script></head><body><script type="module" src="/app.js"></script></body></html>`)
+	writeClean("public/app.js", `console.warn("ok");`)
+
+	cleanHub, err := DiscoverSingleRepo(cleanDir, DefaultPolicy())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range Run(cleanHub, Options{}) {
+		switch f.Rule {
+		case "wrangler/valid-cron-triggers", "worker/no-open-redirect", "worker/no-math-random-security", "worker/no-insecure-cookie", "html/no-inline-script":
+			t.Errorf("unexpected finding on clean repo: %+v", f)
+		}
+	}
+}

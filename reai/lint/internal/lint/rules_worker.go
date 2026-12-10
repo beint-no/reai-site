@@ -22,6 +22,9 @@ var (
 	d1PrepareTemplateRe   = regexp.MustCompile(`\.(?:prepare|exec)\s*\(\s*` + "`" + `([^` + "`" + `]+)` + "`")
 	d1QuotedInterpRe      = regexp.MustCompile(`['"][^'"]*\$\{[^}]+\}[^'"]*['"]`)
 	d1UntrustedInterpRe   = regexp.MustCompile(`\$\{[^}]*(?:\b(?:request|req|url|searchParams|params|body|form|input|query)\b)[^}]*\}`)
+	openRedirectCallRe    = regexp.MustCompile(`Response\.redirect\s*\(\s*(?:[a-zA-Z_$][\w$]*\.)?searchParams\.get\s*\(|["']Location["']\s*[,:]\s*(?:[a-zA-Z_$][\w$]*\.)?searchParams\.get\s*\(`)
+	mathRandomSecLineRe   = regexp.MustCompile(`(?i)\b(?:token|secret|nonce|session|csrf|code|otp|key|password|salt|state|signature)\w*\b[^\n]*Math\.random\s*\(`)
+	insecureCookieLineRe  = regexp.MustCompile(`(?i)["'` + "`" + `][^"'` + "`" + `\n]*(?:session|auth|token|admin)[a-z0-9_-]*=[^"'` + "`" + `\n]*["'` + "`" + `]`)
 	cachedPublicAPIRe     = regexp.MustCompile(`(?i)caches\.default\.put\s*\([^)]*(?:/api/|invoice|subscription|customer)`)
 	errorStackLeakRe      = regexp.MustCompile(`\b(?:error|err)\.stack\b`)
 	nodeOnlyFSImportRe    = regexp.MustCompile(`from\s+["'](?:node:)?(?:fs|child_process)["']`)
@@ -568,23 +571,41 @@ func workerRules() []Rule {
 				if len(repo.WorkerSources) == 0 || repo.SiteWorkerCode() == "" {
 					return nil
 				}
-				code := repo.SiteWorkerCode()
-				lower := repo.SiteWorkerCodeLower()
-				hasEmailForm := strings.Contains(lower, "/newsletter") || strings.Contains(lower, "/stock/subscribe") || strings.Contains(lower, "subscribenewsletter")
-				if !hasEmailForm {
+				checkCode := func(code, lower string) bool {
+					hasEmailForm := strings.Contains(lower, "/newsletter") || strings.Contains(lower, "/stock/subscribe") || strings.Contains(lower, "subscribenewsletter")
+					if !hasEmailForm {
+						return true
+					}
+					return strings.Contains(lower, "siteverify") || strings.Contains(lower, "humancheckfailed") || strings.Contains(lower, "turnstile") || strings.Contains(lower, "verifyturnstiletoken")
+				}
+				active := activeMainWranglers(repo)
+				if len(active) == 0 {
+					if !checkCode(repo.SiteWorkerCode(), repo.SiteWorkerCodeLower()) {
+						return []Finding{{
+							Rule:     "worker/email-form-turnstile",
+							Severity: SeverityWarn,
+							Repo:     repo.Name,
+							Message:  "handles newsletter/email signup without server-side Cloudflare Turnstile verification (see customer-sites/AGENTS.md)",
+							Hint:     "verify Turnstile server-side via siteverify (use verifyTurnstileToken from reai/sdk/worker/turnstile.mjs) and fail closed",
+						}}
+					}
 					return nil
 				}
-				hasTurnstile := strings.Contains(lower, "siteverify") || strings.Contains(code, "humanCheckFailed") || strings.Contains(lower, "turnstile") || strings.Contains(lower, "verifyturnstiletoken")
-				if !hasTurnstile {
-					return []Finding{{
-						Rule:     "worker/email-form-turnstile",
-						Severity: SeverityWarn,
-						Repo:     repo.Name,
-						Message:  "handles newsletter/email signup without server-side Cloudflare Turnstile verification (see customer-sites/AGENTS.md)",
-						Hint:     "verify Turnstile server-side via siteverify (use verifyTurnstileToken from reai/sdk/worker/turnstile.mjs) and fail closed",
-					}}
+				var out []Finding
+				for _, w := range active {
+					lower := repo.ActiveSiteWorkerCodeLower(w)
+					if !checkCode(lower, lower) {
+						out = append(out, Finding{
+							Rule:     "worker/email-form-turnstile",
+							Severity: SeverityWarn,
+							Repo:     repo.Name,
+							File:     w.Main,
+							Message:  "handles newsletter/email signup without server-side Cloudflare Turnstile verification (see customer-sites/AGENTS.md)",
+							Hint:     "verify Turnstile server-side via siteverify (use verifyTurnstileToken from reai/sdk/worker/turnstile.mjs) and fail closed",
+						})
+					}
 				}
-				return nil
+				return out
 			},
 		},
 		{
@@ -1126,6 +1147,107 @@ func workerRules() []Rule {
 								Line:     lineNumberAt(f.Content, m[0]),
 								Message:  "interpolates quoted or request-derived values directly into a D1 SQL string",
 								Hint:     "use `?` placeholders in `.prepare(...)` and pass all dynamic values through `.bind(...)`",
+							})
+							break
+						}
+					}
+				}
+				return out
+			},
+		},
+		{
+			ID:          "worker/no-open-redirect",
+			Severity:    SeverityError,
+			Description: "Prohibit redirecting directly to an unvalidated URL query parameter in Worker code",
+			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
+				var out []Finding
+				for _, f := range repo.WorkerSources {
+					if isVendoredReaiPath(f.RelPath) || strings.Contains(f.RelPath, ".test.") {
+						continue
+					}
+					if loc := openRedirectCallRe.FindStringIndex(f.Content); loc != nil {
+						out = append(out, Finding{
+							Rule:     "worker/no-open-redirect",
+							Severity: SeverityError,
+							Repo:     repo.Name,
+							File:     f.RelPath,
+							Line:     lineNumberAt(f.Content, loc[0]),
+							Message:  "redirects directly to an unvalidated searchParams query value (open redirect risk)",
+							Hint:     "validate the redirect target as a same-origin relative path (starts with '/' and not '//') or check its origin against an explicit allowlist before redirecting",
+						})
+					}
+				}
+				return out
+			},
+		},
+		{
+			ID:          "worker/no-math-random-security",
+			Severity:    SeverityError,
+			Description: "Prohibit Math.random() for generating tokens, secrets, nonces, sessions, or codes in Worker code; use Web Crypto",
+			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
+				var out []Finding
+				for _, f := range repo.WorkerSources {
+					if isVendoredReaiPath(f.RelPath) || strings.Contains(f.RelPath, ".test.") {
+						continue
+					}
+					if !strings.Contains(f.Content, "Math.random") {
+						continue
+					}
+					for _, loc := range mathRandomSecLineRe.FindAllStringIndex(f.Content, -1) {
+						lineStart := strings.LastIndexByte(f.Content[:loc[0]], '\n') + 1
+						trimmed := strings.TrimSpace(f.Content[lineStart:loc[0]])
+						if strings.HasPrefix(trimmed, "//") || strings.HasPrefix(trimmed, "*") {
+							continue
+						}
+						out = append(out, Finding{
+							Rule:     "worker/no-math-random-security",
+							Severity: SeverityError,
+							Repo:     repo.Name,
+							File:     f.RelPath,
+							Line:     lineNumberAt(f.Content, loc[0]),
+							Message:  "uses non-cryptographic Math.random() for a token, secret, nonce, session, or code",
+							Hint:     "use crypto.getRandomValues() or crypto.randomUUID() instead of Math.random()",
+						})
+						break
+					}
+				}
+				return out
+			},
+		},
+		{
+			ID:          "worker/no-insecure-cookie",
+			Severity:    SeverityError,
+			Description: "Session, auth, admin, and token Set-Cookie headers in Worker code must set HttpOnly and SameSite",
+			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
+				var out []Finding
+				for _, f := range repo.WorkerSources {
+					if isVendoredReaiPath(f.RelPath) || strings.Contains(f.RelPath, ".test.") {
+						continue
+					}
+					if !strings.Contains(strings.ToLower(f.Content), "set-cookie") {
+						continue
+					}
+					lines := strings.Split(f.Content, "\n")
+					for idx, line := range lines {
+						lowerLine := strings.ToLower(line)
+						if !strings.Contains(lowerLine, "set-cookie") {
+							continue
+						}
+						if !insecureCookieLineRe.MatchString(line) {
+							continue
+						}
+						// Inspect the surrounding small window (up to 6 lines) in case attributes are built in an array.
+						windowEnd := min(len(lines), idx+6)
+						window := strings.ToLower(strings.Join(lines[idx:windowEnd], "\n"))
+						if !strings.Contains(window, "httponly") || !strings.Contains(window, "samesite") {
+							out = append(out, Finding{
+								Rule:     "worker/no-insecure-cookie",
+								Severity: SeverityError,
+								Repo:     repo.Name,
+								File:     f.RelPath,
+								Line:     idx + 1,
+								Message:  "sets a session/auth/token cookie without HttpOnly and SameSite attributes",
+								Hint:     "always include `HttpOnly; SameSite=Lax` (plus `Secure` on HTTPS) on session and auth cookies",
 							})
 							break
 						}

@@ -102,6 +102,7 @@ type WranglerConfig struct {
 	Observability     *bool
 	Assets            *WranglerAssets
 	D1Databases       []WranglerD1Database
+	CronTriggers      []string
 	Routes            []WranglerRoute
 	Vars              map[string]string
 	PreviewVars       map[string]string

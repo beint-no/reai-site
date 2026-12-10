@@ -11,6 +11,8 @@ import (
 var (
 	d1UUIDRe            = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 	d1MigrationPrefixRe = regexp.MustCompile(`^(\d+)_.*\.sql$`)
+	cronFieldRe         = regexp.MustCompile(`^[0-9A-Za-z*/,\-?#LW]+$`)
+	scheduledHandlerRe  = regexp.MustCompile(`\bscheduled\s*\(`)
 )
 
 func isSecretVarName(key string) bool {
@@ -568,6 +570,55 @@ func wranglerRules() []Rule {
 								File:     "tools/build-production.mjs",
 								Message:  `wrangler.jsonc binds d1_databases, but tools/build-production.mjs does not preserve "d1_databases"`,
 								Hint:     `include "d1_databases" in the copied wrangler config keys in tools/build-production.mjs so production CI deploys keep D1 bindings`,
+							})
+						}
+					}
+				}
+				return out
+			},
+		},
+		{
+			ID:          "wrangler/valid-cron-triggers",
+			Severity:    SeverityError,
+			Description: "Cloudflare Worker triggers.crons must use valid 5-field cron expressions and export a scheduled() handler",
+			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
+				var out []Finding
+				for _, w := range repo.Wranglers {
+					if w.ParseErr != nil || len(w.CronTriggers) == 0 {
+						continue
+					}
+					for _, expr := range w.CronTriggers {
+						fields := strings.Fields(expr)
+						valid := len(fields) == 5
+						if valid {
+							for _, field := range fields {
+								if !cronFieldRe.MatchString(field) {
+									valid = false
+									break
+								}
+							}
+						}
+						if !valid {
+							out = append(out, Finding{
+								Rule:     "wrangler/valid-cron-triggers",
+								Severity: SeverityError,
+								Repo:     repo.Name,
+								File:     w.RelPath,
+								Message:  fmt.Sprintf("invalid cron trigger expression %q (expected 5 whitespace-separated cron fields)", expr),
+								Hint:     `use standard 5-field Cloudflare Cron Trigger syntax, e.g. "0 6 * * *"`,
+							})
+						}
+					}
+					if !w.IsTemplate && w.Main != "" {
+						code := repo.ActiveSiteWorkerCodeLower(w)
+						if !scheduledHandlerRe.MatchString(code) && !strings.Contains(code, "scheduled:") {
+							out = append(out, Finding{
+								Rule:     "wrangler/valid-cron-triggers",
+								Severity: SeverityError,
+								Repo:     repo.Name,
+								File:     w.RelPath,
+								Message:  fmt.Sprintf("declares triggers.crons but Worker entrypoint %s does not define a scheduled() handler", w.Main),
+								Hint:     "export `async scheduled(controller, env, ctx) { ... }` on the Worker default export",
 							})
 						}
 					}
