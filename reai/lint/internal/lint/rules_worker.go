@@ -16,7 +16,12 @@ var (
 	directPublicAPIFetch  = regexp.MustCompile(`fetch\s*\([^)]*(?:app\.reai\.no/api/|["']/api/["']\s*\+)`)
 	externalHTTPSFetchRe  = regexp.MustCompile(`\bfetch\s*\(\s*["'` + "`" + `]https://`)
 	leakedSecretTokenRe   = regexp.MustCompile(`(?:reai_site|site_live|site_preview)_[A-Za-z0-9_-]{16,}|-----BEGIN [A-Z ]*PRIVATE KEY-----`)
-	browserSecretRefRe    = regexp.MustCompile(`\b(?:REAI_API_TOKEN|REAI_SITE_CREDENTIAL|REAI_SITE_TOKEN)\b|https://app\.reai\.no/api/`)
+	browserSecretRefRe    = regexp.MustCompile(`\b(?:REAI_API_TOKEN|REAI_SITE_CREDENTIAL|REAI_SITE_TOKEN|ADMIN_TOKEN|REAI_WEBHOOK_SECRET|TURNSTILE_SECRET_KEY|APP_SESSION_SECRET|REAI_USER_API_TOKEN)\b|https://app\.reai\.no/api/`)
+	rawSecretCompareRe    = regexp.MustCompile(`(?:env\??\.(?:[A-Z0-9_]*(?:TOKEN|SECRET|API_KEY|PASSWORD)[A-Z0-9_]*)|env\??\[["'][A-Z0-9_]*(?:TOKEN|SECRET|API_KEY|PASSWORD)[A-Z0-9_]*["']\])\s*[!=]==?\s*([^;\n),&|]+)|([^;\n(,&|]+)\s*[!=]==?\s*(?:env\??\.(?:[A-Z0-9_]*(?:TOKEN|SECRET|API_KEY|PASSWORD)[A-Z0-9_]*)|env\??\[["'][A-Z0-9_]*(?:TOKEN|SECRET|API_KEY|PASSWORD)[A-Z0-9_]*["']\])`)
+	safeEmptyCompareRe    = regexp.MustCompile(`^\s*(?:""|''|` + "``" + `|null|undefined|false|true|0|"string"|'string'|"undefined"|'undefined')\s*$`)
+	d1PrepareTemplateRe   = regexp.MustCompile(`\.(?:prepare|exec)\s*\(\s*` + "`" + `([^` + "`" + `]+)` + "`")
+	d1QuotedInterpRe      = regexp.MustCompile(`['"][^'"]*\$\{[^}]+\}[^'"]*['"]`)
+	d1UntrustedInterpRe   = regexp.MustCompile(`\$\{[^}]*(?:\b(?:request|req|url|searchParams|params|body|form|input|query)\b)[^}]*\}`)
 	cachedPublicAPIRe     = regexp.MustCompile(`(?i)caches\.default\.put\s*\([^)]*(?:/api/|invoice|subscription|customer)`)
 	errorStackLeakRe      = regexp.MustCompile(`\b(?:error|err)\.stack\b`)
 	nodeOnlyFSImportRe    = regexp.MustCompile(`from\s+["'](?:node:)?(?:fs|child_process)["']`)
@@ -470,7 +475,10 @@ func workerRules() []Rule {
 				var out []Finding
 				check := func(files []SourceFile) {
 					for _, f := range files {
-						if !strings.Contains(f.Content, "REAI_") && !strings.Contains(f.Content, "app.reai.no/api/") {
+						if !strings.Contains(f.Content, "REAI_") &&
+							!strings.Contains(f.Content, "_TOKEN") &&
+							!strings.Contains(f.Content, "_SECRET") &&
+							!strings.Contains(f.Content, "app.reai.no/api/") {
 							continue
 						}
 						if loc := browserSecretRefRe.FindStringIndex(f.Content); loc != nil {
@@ -1030,6 +1038,97 @@ func workerRules() []Rule {
 							Hint:     `add "compatibility_flags": ["nodejs_compat"] to wrangler.jsonc or use Web Standard APIs (crypto.subtle, TextEncoder, URL)`,
 						})
 						break
+					}
+				}
+				return out
+			},
+		},
+		{
+			ID:          "worker/no-raw-secret-compare",
+			Severity:    SeverityError,
+			Description: "Prohibit direct === / !== comparisons against secret or token Worker env bindings; use timingSafeEqual()",
+			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
+				var out []Finding
+				for _, f := range repo.WorkerSources {
+					if isVendoredReaiPath(f.RelPath) || strings.Contains(f.RelPath, ".test.") {
+						continue
+					}
+					for _, m := range rawSecretCompareRe.FindAllStringSubmatchIndex(f.Content, -1) {
+						if len(m) < 6 {
+							continue
+						}
+						matched := f.Content[m[0]:m[1]]
+						// Outbound client credentials (e.g. REAI_SITE_TOKEN / REAI_API_TOKEN) are legitimately compared
+						// for in-memory cache invalidation (configuration.token === env.REAI_SITE_TOKEN).
+						if strings.Contains(matched, "REAI_SITE_TOKEN") ||
+							strings.Contains(matched, "REAI_API_TOKEN") ||
+							strings.Contains(matched, "REAI_SITE_CREDENTIAL") {
+							continue
+						}
+						// Ignore comment lines, `typeof env.SECRET === "string"`, and empty/null checks.
+						lineStart := strings.LastIndexByte(f.Content[:m[0]], '\n') + 1
+						trimmedLine := strings.TrimSpace(f.Content[lineStart:m[0]])
+						if strings.HasPrefix(trimmedLine, "//") || strings.HasPrefix(trimmedLine, "*") {
+							continue
+						}
+						prefixStart := max(lineStart, m[0]-12)
+						if strings.Contains(f.Content[prefixStart:m[0]], "typeof") {
+							continue
+						}
+						other := ""
+						if m[2] >= 0 && m[3] >= 0 {
+							other = f.Content[m[2]:m[3]]
+						} else if m[4] >= 0 && m[5] >= 0 {
+							other = f.Content[m[4]:m[5]]
+						}
+						if safeEmptyCompareRe.MatchString(other) {
+							continue
+						}
+						out = append(out, Finding{
+							Rule:     "worker/no-raw-secret-compare",
+							Severity: SeverityError,
+							Repo:     repo.Name,
+							File:     f.RelPath,
+							Line:     lineNumberAt(f.Content, m[0]),
+							Message:  "compares a secret/token env binding with === or !== instead of constant-time comparison",
+							Hint:     "use `timingSafeEqual(provided, expected)` from `reai/sdk` to prevent timing side-channels",
+						})
+						break
+					}
+				}
+				return out
+			},
+		},
+		{
+			ID:          "worker/no-d1-sql-interpolation",
+			Severity:    SeverityError,
+			Description: "Prohibit interpolating quoted values or request inputs directly into D1 SQL strings; use .bind() parameters",
+			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
+				var out []Finding
+				for _, f := range repo.WorkerSources {
+					if isVendoredReaiPath(f.RelPath) || strings.Contains(f.RelPath, ".test.") {
+						continue
+					}
+					for _, m := range d1PrepareTemplateRe.FindAllStringSubmatchIndex(f.Content, -1) {
+						if len(m) < 4 {
+							continue
+						}
+						sqlBody := f.Content[m[2]:m[3]]
+						if !strings.Contains(sqlBody, "${") {
+							continue
+						}
+						if d1QuotedInterpRe.MatchString(sqlBody) || d1UntrustedInterpRe.MatchString(sqlBody) {
+							out = append(out, Finding{
+								Rule:     "worker/no-d1-sql-interpolation",
+								Severity: SeverityError,
+								Repo:     repo.Name,
+								File:     f.RelPath,
+								Line:     lineNumberAt(f.Content, m[0]),
+								Message:  "interpolates quoted or request-derived values directly into a D1 SQL string",
+								Hint:     "use `?` placeholders in `.prepare(...)` and pass all dynamic values through `.bind(...)`",
+							})
+							break
+						}
 					}
 				}
 				return out
