@@ -10,6 +10,7 @@ Prefer Cloudflare Workers Static Assets features over hand-rolled Worker glue:
 - **`public/_headers`**: set `Cache-Control` and `X-Content-Type-Options: nosniff` on static asset prefixes (`/images/*`, `/fonts/*`, `/assets/*`).
 - **`not_found_handling: "404-page"`**: serve `public/404.html` automatically on misses.
 - **Selective `run_worker_first`**: exclude immutable media/fonts (`["/*", "!/images/*", "!/fonts/*", "!/assets/*"]`) so they serve from the static CDN without invoking the Worker while HTML, redirects, and `/robots.txt` still receive HSTS, CSP, canonical redirects, and `*.workers.dev` `noindex` via `createStaticSiteWorker`.
+- **D1 & Cron triggers**: declare `d1_databases` (valid binding, `database_name`, and UUID `database_id`) and `triggers.crons` (5-field schedules with a matching `scheduled()` handler) in `wrangler.jsonc`; both are validated at build time by `reai-site-lint`.
 
 ## Deploying
 
