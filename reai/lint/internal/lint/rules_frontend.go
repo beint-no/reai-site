@@ -112,6 +112,11 @@ func frontendRules() []Rule {
 			Description: "Prohibit inline HTML event handlers (onclick=, onerror=, etc.) that violate strict CSP script-src 'self'",
 		},
 		{
+			ID:          "html/no-inline-script",
+			Severity:    SeverityError,
+			Description: "Prohibit executable inline <script> blocks in public HTML that strict CSP script-src 'self' blocks at runtime",
+		},
+		{
 			ID:          "html/no-external-cdn",
 			Severity:    SeverityError,
 			Description: "Prohibit third-party CDN scripts, stylesheets, and fonts in HTML; self-host assets for privacy, CSP, and resilience",

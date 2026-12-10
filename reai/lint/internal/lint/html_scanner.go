@@ -993,21 +993,42 @@ func scanHTMLFile(repo *RepoContext, f SourceFile, rulePrefix string, out []Find
 					if closeRel < 0 {
 						i = n
 					} else {
-						if !hasSrc && equalFoldASCII(trimSpaceASCII(typeVal), "application/ld+json") && ruleEnabled("html/valid-jsonld", rulePrefix) {
+						if !hasSrc {
+							scriptType := strings.ToLower(trimSpaceASCII(typeVal))
 							body := trimSpaceASCII(s[i : i+closeRel])
-							if len(body) > 0 && !strings.Contains(body, "${") && !strings.Contains(body, "{{") {
-								var v any
-								if err := json.Unmarshal([]byte(body), &v); err != nil {
-									out = append(out, Finding{
-										Rule:     "html/valid-jsonld",
-										Severity: SeverityError,
-										Repo:     repo.Name,
-										File:     f.RelPath,
-										Line:     lineAt(lt),
-										Message:  fmt.Sprintf("invalid JSON-LD inside <script type=\"application/ld+json\">: %v", err),
-										Hint:     "fix the JSON syntax error so search engines can parse the structured data",
-									})
+							if scriptType == "application/ld+json" && ruleEnabled("html/valid-jsonld", rulePrefix) {
+								if len(body) > 0 && !strings.Contains(body, "${") && !strings.Contains(body, "{{") {
+									var v any
+									if err := json.Unmarshal([]byte(body), &v); err != nil {
+										out = append(out, Finding{
+											Rule:     "html/valid-jsonld",
+											Severity: SeverityError,
+											Repo:     repo.Name,
+											File:     f.RelPath,
+											Line:     lineAt(lt),
+											Message:  fmt.Sprintf("invalid JSON-LD inside <script type=\"application/ld+json\">: %v", err),
+											Hint:     "fix the JSON syntax error so search engines can parse the structured data",
+										})
+									}
 								}
+							} else if len(body) > 0 &&
+								scriptType != "application/ld+json" &&
+								scriptType != "speculationrules" &&
+								scriptType != "application/json" &&
+								scriptType != "importmap" &&
+								scriptType != "text/template" &&
+								scriptType != "text/html" &&
+								!strings.Contains(strings.ToLower(s[lt:i]), "nonce=") &&
+								ruleEnabled("html/no-inline-script", rulePrefix) {
+								out = append(out, Finding{
+									Rule:     "html/no-inline-script",
+									Severity: SeverityError,
+									Repo:     repo.Name,
+									File:     f.RelPath,
+									Line:     lineAt(lt),
+									Message:  "contains an executable inline <script> block that strict CSP script-src 'self' blocks at runtime",
+									Hint:     "move executable JavaScript to an external file in public/ and load it via <script src=\"/...\" type=\"module\"> (or defer)",
+								})
 							}
 						}
 						gt := strings.IndexByte(s[i+closeRel:], '>')

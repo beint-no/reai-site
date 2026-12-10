@@ -635,6 +635,9 @@ func parseWranglerJSONC(rel, abs string, data []byte) WranglerConfig {
 			DatabaseID    string `json:"database_id"`
 			MigrationsDir string `json:"migrations_dir"`
 		} `json:"d1_databases"`
+		Triggers *struct {
+			Crons []string `json:"crons"`
+		} `json:"triggers"`
 		RateLimits []jsontext.Value `json:"ratelimits"`
 		Routes     []jsontext.Value `json:"routes"`
 	}
@@ -688,6 +691,11 @@ func parseWranglerJSONC(rel, abs string, data []byte) WranglerConfig {
 			DatabaseID:    strings.TrimSpace(db.DatabaseID),
 			MigrationsDir: strings.TrimSpace(db.MigrationsDir),
 		})
+	}
+	if raw.Triggers != nil {
+		for _, c := range raw.Triggers.Crons {
+			cfg.CronTriggers = append(cfg.CronTriggers, strings.TrimSpace(c))
+		}
 	}
 	cfg.HasRateLimits = len(raw.RateLimits) > 0
 
