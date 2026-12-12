@@ -1205,3 +1205,51 @@ test("v2.12.0 hardening: cache in-flight dedup, checkbox on + locale, turnstile 
   assert.equal(statusUrl, "https://app.reai.no/site/v1/commerce/checkout-sessions/abc123/status");
   assert.equal(statusRes.response.status, 200);
 });
+
+test("ReaiPublicApiClient blocks dot-segment traversal out of /api/* and allows [::1] for local dev", async () => {
+  const client = new ReaiPublicApiClient({
+    token: "reai_test_token",
+    baseUrl: "http://[::1]:8080",
+    fetch: async () => new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "Content-Type": "application/json" } }),
+  });
+  await assert.rejects(
+    () => client.request("GET", "/api/customers/../../internal"),
+    /escaped \/api\/\* boundary/i,
+  );
+  await assert.rejects(
+    () => client.request("GET", "/api/..\\internal"),
+    /relative \/api\/\.\.\. path/i,
+  );
+  const ok = await client.request("GET", "/api/sites");
+  assert.deepEqual(ok, { ok: true });
+});
+
+test("createStaticSiteWorker and withAssetHeaders preserve caching on 304 Not Modified and 301 redirects", async () => {
+  const worker = createStaticSiteWorker({ canonicalHost: "example.com" });
+  const notModified = await worker.fetch(
+    new Request("https://example.com/about", { headers: { "If-None-Match": '"abc"' } }),
+    {
+      ASSETS: {
+        fetch: async () => new Response(null, { status: 304, headers: { ETag: '"abc"' } }),
+      },
+    },
+    /** @type {any} */ ({}),
+  );
+  assert.equal(notModified.status, 304);
+  assert.notEqual(notModified.headers.get("Cache-Control"), "no-store");
+  assert.match(notModified.headers.get("Cache-Control") || "", /public/);
+
+  const wrapped304 = withAssetHeaders(
+    new Response(null, { status: 304, headers: { ETag: '"v1"' } }),
+    new Request("https://example.com/styles.css"),
+  );
+  assert.equal(wrapped304.status, 304);
+  assert.match(wrapped304.headers.get("Cache-Control") || "", /public, max-age=3600/);
+
+  const wrapped301 = withAssetHeaders(
+    new Response(null, { status: 301, headers: { Location: "/new" } }),
+    new Request("https://example.com/old"),
+  );
+  assert.equal(wrapped301.status, 301);
+  assert.equal(wrapped301.headers.get("Cache-Control"), "public, max-age=3600");
+});

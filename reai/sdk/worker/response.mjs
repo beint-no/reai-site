@@ -160,7 +160,15 @@ export function withAssetHeaders(response, request, options = {}) {
   const url = new URL(request.url);
   const headers = new Headers(response.headers);
   applySecurityHeaders(headers, options.csp ? { url, csp: options.csp } : { url });
-  if (response.ok) {
+  if (response.status === 301 || response.status === 308) {
+    if (!headers.get("Cache-Control")) {
+      headers.set("Cache-Control", "public, max-age=3600");
+    }
+  } else if (response.status === 302 || response.status === 303 || response.status === 307) {
+    if (!headers.get("Cache-Control")) {
+      headers.set("Cache-Control", "no-store");
+    }
+  } else if (response.ok || response.status === 304) {
     const isStatic = STATIC_ASSET_RE.test(url.pathname);
     headers.set(
       "Cache-Control",

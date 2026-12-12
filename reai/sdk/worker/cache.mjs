@@ -12,16 +12,28 @@
 const CACHE_HOST = "https://reai-site-cache.invalid";
 const DEFAULT_FRESH_SECONDS = 30;
 const DEFAULT_STALE_SECONDS = 3600;
+const MAX_SCOPE_CACHE_ENTRIES = 128;
+
+/** @type {Map<string, string>} */
+const scopeCache = new Map();
 
 /**
  * Derive an isolated hex namespace from store origin, API base URL, and credential.
+ * Memoizes pure SHA-256 digests in a bounded in-memory map (Workers-safe, no I/O).
  * @param {{ origin: string, apiBaseUrl: string, credential: string, version?: string }} input
  * @returns {Promise<string>}
  */
 export async function deriveCacheScope({ origin, apiBaseUrl, credential, version = "v1" }) {
   const material = `${version}\n${origin}\n${apiBaseUrl}\n${credential}`;
+  const cached = scopeCache.get(material);
+  if (cached) return cached;
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(material));
-  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+  const hex = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+  if (scopeCache.size >= MAX_SCOPE_CACHE_ENTRIES) {
+    scopeCache.clear();
+  }
+  scopeCache.set(material, hex);
+  return hex;
 }
 
 /**

@@ -19,7 +19,7 @@
     "binding": "ASSETS",
     "not_found_handling": "404-page",
     "html_handling": "drop-trailing-slash",
-    "run_worker_first": true
+    "run_worker_first": ["/*", "!/images/*", "!/fonts/*", "!/assets/*", "!/styles.css", "!/app.js"]
   },
   "vars": {
     "REAI_API_BASE_URL": "https://app.reai.no"

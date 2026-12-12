@@ -74,75 +74,59 @@ func liveRules() []Rule {
 }
 
 func collectLiveTargets(hub *HubContext) []liveTarget {
-	known := map[string]struct {
-		domain string
-		hasWWW bool
-		wdev   string
-	}{
-		"reai-site":            {domain: "nettbutikk.reai.no", hasWWW: false, wdev: "reai-demo-store.respiro.workers.dev"},
-		"bakst-og-glede":                {domain: "bakstogglede.no", hasWWW: true, wdev: "bakstogglede.respiro.workers.dev"},
-		"budmates":                      {domain: "budmates.no", hasWWW: true, wdev: "budmates.respiro.workers.dev"},
-		"squadrasport":                  {domain: "squadrasport.no", hasWWW: true, wdev: "squadrasport.respiro.workers.dev"},
-		"glacier-norway":                {domain: "", hasWWW: false, wdev: "glacier-norway.grafix-norway.workers.dev"},
-		"new-movements":                 {domain: "newmovements.com", hasWWW: true, wdev: ""},
-		"coco-friends-littsnob":         {domain: "", hasWWW: false, wdev: "coco-friends-littsnob.respiro.workers.dev"},
-		"dravia-as-dravia":              {domain: "", hasWWW: false, wdev: "dravia.respiro.workers.dev"},
-		"rotation-as-rotation":          {domain: "", hasWWW: false, wdev: "rotation-as.respiro.workers.dev"},
-		"oliven-as-oliven":              {domain: "", hasWWW: false, wdev: "oliven-as.respiro.workers.dev"},
-		"sway-pilates-sway-pilates":     {domain: "", hasWWW: false, wdev: "sway-pilates.respiro.workers.dev"},
-		"evensensolution-as-modchronos": {domain: "modchronos.com", hasWWW: true, wdev: "modchronos.respiro.workers.dev"},
-		"kebabking":                     {domain: "kebabkingtrondheim.no", hasWWW: true, wdev: "kebabkingtrondheim.respiro.workers.dev"},
-		"jag-takst":                     {domain: "jag-takst.no", hasWWW: false, wdev: "jag-takst.respiro.workers.dev"},
-		"famme-as-sites":                {domain: "endorphin.no", hasWWW: true, wdev: "endorphin.respiro.workers.dev"},
-		"maetti-no":                     {domain: "maetti.no", hasWWW: true, wdev: "maetti.respiro.workers.dev"},
-		"mihigo":                        {domain: "mihigo-mat-og-smak.no", hasWWW: true, wdev: "mihigo.respiro.workers.dev"},
-	}
-
 	var targets []liveTarget
+	seen := map[string]bool{}
 	for _, repo := range hub.Repos {
-		if repo.Name == "sites-aleksander-saetre-holding-as" {
-			targets = append(targets,
-				liveTarget{Repo: repo.Name, ApexDomain: "p-plass.no", HasWWW: true, WorkersDev: "p-plass-no.respiro.workers.dev"},
-				liveTarget{Repo: repo.Name, ApexDomain: "leiehytte.no", HasWWW: true, WorkersDev: "leiehytte-no.respiro.workers.dev"},
-			)
-			continue
-		}
-		if k, ok := known[repo.Name]; ok {
-			targets = append(targets, liveTarget{
-				Repo:       repo.Name,
-				ApexDomain: k.domain,
-				HasWWW:     k.hasWWW,
-				WorkersDev: k.wdev,
-			})
-			continue
-		}
-		if repo.Kind == "apps" {
-			for _, w := range activeMainWranglers(repo) {
-				domains := map[string]bool{}
-				for _, route := range w.Routes {
-					if route.CustomDomain {
-						domains[route.Pattern] = true
-					}
-				}
-				for _, route := range w.Routes {
-					domain := route.Pattern
-					if !route.CustomDomain || (strings.HasPrefix(domain, "www.") && domains[strings.TrimPrefix(domain, "www.")]) {
-						continue
-					}
-					targets = append(targets, liveTarget{
-						Repo: repo.Name, ApexDomain: domain, HasWWW: domains["www."+domain],
-					})
+		for _, w := range activeMainWranglers(repo) {
+			if w.ParseErr != nil || w.IsTemplate {
+				continue
+			}
+			domains := map[string]bool{}
+			for _, route := range w.Routes {
+				if route.CustomDomain && route.Pattern != "" {
+					domains[route.Pattern] = true
 				}
 			}
-		}
-		// Auto-discover any other Respiro preview Worker from wrangler.jsonc.
-		for _, w := range repo.Wranglers {
-			if w.ParseErr == nil && !w.IsLegacy && !w.IsAlias && !w.IsTemplate && w.Name != "" && (w.WorkersDev == nil || *w.WorkersDev) {
-				targets = append(targets, liveTarget{
-					Repo:       repo.Name,
-					WorkersDev: w.Name + ".respiro.workers.dev",
-				})
-				break
+			var apexDomains []string
+			for _, route := range w.Routes {
+				domain := route.Pattern
+				if !route.CustomDomain || domain == "" {
+					continue
+				}
+				if strings.HasPrefix(domain, "www.") && domains[strings.TrimPrefix(domain, "www.")] {
+					continue
+				}
+				apexDomains = append(apexDomains, domain)
+			}
+			wdev := ""
+			if w.Name != "" && (w.WorkersDev == nil || *w.WorkersDev) {
+				wdev = w.Name + ".respiro.workers.dev"
+			}
+			if len(apexDomains) > 0 {
+				for idx, domain := range apexDomains {
+					t := liveTarget{
+						Repo:       repo.Name,
+						ApexDomain: domain,
+						HasWWW:     domains["www."+domain],
+					}
+					if idx == 0 {
+						t.WorkersDev = wdev
+					}
+					key := t.Repo + "|" + t.ApexDomain + "|" + t.WorkersDev
+					if !seen[key] {
+						seen[key] = true
+						targets = append(targets, t)
+					}
+				}
+			} else if wdev != "" {
+				key := repo.Name + "||" + wdev
+				if !seen[key] {
+					seen[key] = true
+					targets = append(targets, liveTarget{
+						Repo:       repo.Name,
+						WorkersDev: wdev,
+					})
+				}
 			}
 		}
 	}

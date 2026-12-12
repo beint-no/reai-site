@@ -100,6 +100,51 @@ func loadPublicRedirects(repo *RepoContext, pubRoot string) []string {
 	return sources
 }
 
+// loadStaticRedirectMap returns exact non-wildcard HTTP redirect rules (source -> destination)
+// from public/_redirects (excluding 200 proxy/rewrites and * / :param patterns).
+func loadStaticRedirectMap(repo *RepoContext, pubRoot string) map[string]string {
+	if repo.AbsPath == "" || pubRoot == "" {
+		return nil
+	}
+	f, err := os.Open(filepath.Join(repo.AbsPath, filepath.FromSlash(pubRoot), "_redirects"))
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	var out map[string]string
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		line := strings.TrimSpace(sc.Text())
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		fields := strings.Fields(line)
+		if len(fields) < 2 || len(fields) > 3 {
+			continue
+		}
+		src, dst := fields[0], fields[1]
+		if !strings.HasPrefix(src, "/") || strings.ContainsAny(src, "*:") {
+			continue
+		}
+		if len(fields) == 3 && fields[2] == "200" {
+			continue
+		}
+		if out == nil {
+			out = map[string]string{}
+		}
+		if _, exists := out[src]; !exists {
+			out[src] = dst
+		}
+		trimmed := strings.TrimSuffix(src, "/")
+		if trimmed != "" {
+			if _, exists := out[trimmed]; !exists {
+				out[trimmed] = dst
+			}
+		}
+	}
+	return out
+}
+
 func staticInternalTargetExists(target string, pubFiles map[string]bool, redirects []string) bool {
 	if pubFiles[target] {
 		return true

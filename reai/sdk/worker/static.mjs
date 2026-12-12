@@ -109,7 +109,11 @@ export function createStaticSiteWorker({
         if (!headers.get("Cache-Control")) {
           headers.set("Cache-Control", "public, max-age=3600");
         }
-      } else if (response.ok) {
+      } else if (response.status === 302 || response.status === 303 || response.status === 307) {
+        if (!headers.get("Cache-Control")) {
+          headers.set("Cache-Control", "no-store");
+        }
+      } else if (response.ok || response.status === 304) {
         const existingCache = headers.get("Cache-Control") || "";
         if (!existingCache || existingCache.includes("max-age=0")) {
           headers.set("Cache-Control", immutablePath(url.pathname) ? assetCache : pageCache);
