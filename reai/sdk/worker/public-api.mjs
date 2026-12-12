@@ -45,7 +45,7 @@ function normalizeApiPath(path) {
     throw new TypeError("ReaiPublicApiClient path must be a non-empty string");
   }
   const trimmed = path.trim();
-  if (/^https?:\/\//i.test(trimmed) || trimmed.startsWith("//")) {
+  if (/^https?:\/\//i.test(trimmed) || trimmed.startsWith("//") || trimmed.includes("\\")) {
     throw new TypeError(`ReaiPublicApiClient requires a relative /api/... path, got "${trimmed}"`);
   }
   const normalized = trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
@@ -167,7 +167,12 @@ export class ReaiPublicApiClient {
     }
     const rawBase = (options.baseUrl || DEFAULT_BASE_URL).trim().replace(/\/+$/, "");
     const parsed = new URL(rawBase);
-    if (parsed.protocol !== "https:" && parsed.hostname !== "localhost" && parsed.hostname !== "127.0.0.1") {
+    if (
+      parsed.protocol !== "https:" &&
+      parsed.hostname !== "localhost" &&
+      parsed.hostname !== "127.0.0.1" &&
+      parsed.hostname !== "[::1]"
+    ) {
       throw new TypeError(`ReaiPublicApiClient baseUrl must use https:// (got ${parsed.origin})`);
     }
     this.#baseUrl = parsed.origin;
@@ -195,6 +200,9 @@ export class ReaiPublicApiClient {
     const upperMethod = method.toUpperCase();
     const apiPath = normalizeApiPath(path);
     const url = new URL(apiPath, this.#baseUrl);
+    if (url.origin !== this.#baseUrl || (url.pathname !== "/api" && !url.pathname.startsWith("/api/"))) {
+      throw new TypeError(`ReaiPublicApiClient resolved path escaped /api/* boundary: "${path}"`);
+    }
     appendQuery(url, options.query);
 
     const headers = new Headers({

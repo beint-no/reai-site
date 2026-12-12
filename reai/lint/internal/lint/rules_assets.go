@@ -534,6 +534,7 @@ func assetRules() []Rule {
 					lineNo := 0
 					staticCount := 0
 					dynamicCount := 0
+					seenSources := map[string]int{}
 					for sc.Scan() {
 						lineNo++
 						line := strings.TrimSpace(sc.Text())
@@ -564,6 +565,30 @@ func assetRules() []Rule {
 								Message:  fmt.Sprintf("redirect source %q must start with \"/\" or \"https://\"", src),
 								Hint:     "start relative redirect sources with a leading slash (e.g. `/old-page`)",
 							})
+						}
+						if !strings.HasPrefix(dst, "/") && !strings.HasPrefix(dst, "https://") {
+							out = append(out, Finding{
+								Rule:     "assets/valid-redirects",
+								Severity: SeverityError,
+								Repo:     repo.Name,
+								File:     f.RelPath,
+								Line:     lineNo,
+								Message:  fmt.Sprintf("redirect destination %q must start with \"/\" or \"https://\"", dst),
+								Hint:     "start relative redirect destinations with `/` or use a full `https://` URL",
+							})
+						}
+						if prevLine, dup := seenSources[src]; dup {
+							out = append(out, Finding{
+								Rule:     "assets/valid-redirects",
+								Severity: SeverityError,
+								Repo:     repo.Name,
+								File:     f.RelPath,
+								Line:     lineNo,
+								Message:  fmt.Sprintf("duplicate redirect source %q (already defined on line %d; Cloudflare ignores later duplicates)", src, prevLine),
+								Hint:     "remove the duplicate redirect rule or keep a single canonical destination",
+							})
+						} else {
+							seenSources[src] = lineNo
 						}
 						if src == dst {
 							out = append(out, Finding{
@@ -795,6 +820,120 @@ func assetRules() []Rule {
 			},
 		},
 		{
+			ID:          "assets/headers-no-noindex-on-live-domain",
+			Severity:    SeverityError,
+			Description: "Prohibit X-Robots-Tag: noindex on catch-all/HTML rules in public/_headers when wrangler.jsonc binds a live custom domain",
+			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
+				if !repoHasCustomDomain(repo) {
+					return nil
+				}
+				var out []Finding
+				for _, f := range repo.HeadersFiles {
+					currentPattern := ""
+					for idx, raw := range strings.Split(f.Content, "\n") {
+						lineNo := idx + 1
+						trimmed := strings.TrimSpace(raw)
+						if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+							continue
+						}
+						if raw[0] != ' ' && raw[0] != '\t' {
+							currentPattern = trimmed
+							continue
+						}
+						if !isHTMLHeaderPattern(currentPattern) {
+							continue
+						}
+						name, val, hasColon := strings.Cut(trimmed, ":")
+						if hasColon && strings.EqualFold(strings.TrimSpace(name), "X-Robots-Tag") &&
+							strings.Contains(strings.ToLower(val), "noindex") {
+							out = append(out, Finding{
+								Rule:     "assets/headers-no-noindex-on-live-domain",
+								Severity: SeverityError,
+								Repo:     repo.Name,
+								File:     f.RelPath,
+								Line:     lineNo,
+								Message:  fmt.Sprintf("sets X-Robots-Tag noindex on live-domain pattern %q in public/_headers", currentPattern),
+								Hint:     "remove draft X-Robots-Tag noindex from public/_headers once a custom domain is live; let the Worker emit noindex only on *.workers.dev previews",
+							})
+						}
+					}
+				}
+				return out
+			},
+		},
+		{
+			ID:          "assets/headers-security",
+			Severity:    SeverityError,
+			Description: "Prohibit 'unsafe-eval' CSP and wildcard CORS + credentials in public/_headers",
+			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
+				var out []Finding
+				for _, f := range repo.HeadersFiles {
+					currentPattern := ""
+					hasWildcardOrigin := false
+					hasCredentials := false
+					wildcardLine := 0
+					flushCORS := func() {
+						if hasWildcardOrigin && hasCredentials {
+							out = append(out, Finding{
+								Rule:     "assets/headers-security",
+								Severity: SeverityError,
+								Repo:     repo.Name,
+								File:     f.RelPath,
+								Line:     wildcardLine,
+								Message:  fmt.Sprintf("pattern %q combines Access-Control-Allow-Origin: * with Access-Control-Allow-Credentials: true", currentPattern),
+								Hint:     "use an explicit trusted origin instead of `*` when credentials are enabled",
+							})
+						}
+						hasWildcardOrigin = false
+						hasCredentials = false
+						wildcardLine = 0
+					}
+					for idx, raw := range strings.Split(f.Content, "\n") {
+						lineNo := idx + 1
+						trimmed := strings.TrimSpace(raw)
+						if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+							continue
+						}
+						if raw[0] != ' ' && raw[0] != '\t' {
+							flushCORS()
+							currentPattern = trimmed
+							continue
+						}
+						name, val, hasColon := strings.Cut(trimmed, ":")
+						if !hasColon {
+							continue
+						}
+						hName := strings.TrimSpace(name)
+						hVal := strings.TrimSpace(val)
+						if strings.EqualFold(hName, "Content-Security-Policy") &&
+							strings.Contains(strings.ToLower(hVal), "'unsafe-eval'") {
+							out = append(out, Finding{
+								Rule:     "assets/headers-security",
+								Severity: SeverityError,
+								Repo:     repo.Name,
+								File:     f.RelPath,
+								Line:     lineNo,
+								Message:  fmt.Sprintf("pattern %q sets 'unsafe-eval' in Content-Security-Policy", currentPattern),
+								Hint:     "remove 'unsafe-eval' from Content-Security-Policy",
+							})
+						}
+						if strings.EqualFold(hName, "Access-Control-Allow-Origin") && hVal == "*" {
+							hasWildcardOrigin = true
+							wildcardLine = lineNo
+						}
+						if strings.EqualFold(hName, "Access-Control-Allow-Credentials") && strings.EqualFold(hVal, "true") {
+							hasCredentials = true
+							if wildcardLine == 0 {
+								wildcardLine = lineNo
+							}
+						}
+					}
+					flushCORS()
+				}
+				return out
+			},
+		},
+		{
 			ID:          "wrangler/assets-limits",
 			Severity:    SeverityError,
 			Description: "Enforce Cloudflare Workers Static Assets hard limits (25 MiB/file, 20,000 files/dir, 1,000 chars/line in _redirects/_headers)",
@@ -848,4 +987,18 @@ var svgScriptRe = regexp.MustCompile(`(?i)<script\b|\bon[a-z]{3,}\s*=|\bjavascri
 func isHTMLHeaderPattern(pattern string) bool {
 	p := strings.ToLower(strings.TrimSpace(pattern))
 	return p == "/*" || p == "/" || p == "/*.html" || strings.HasSuffix(p, "/*.html") || strings.HasSuffix(p, ".html")
+}
+
+func repoHasCustomDomain(repo *RepoContext) bool {
+	for _, w := range activeMainWranglers(repo) {
+		if w.ParseErr != nil || w.IsTemplate {
+			continue
+		}
+		for _, r := range w.Routes {
+			if r.CustomDomain && strings.TrimSpace(r.Pattern) != "" {
+				return true
+			}
+		}
+	}
+	return false
 }

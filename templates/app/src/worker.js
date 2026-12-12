@@ -10,19 +10,17 @@
 
 import {
   DEFAULT_STATIC_CSP,
-  applySecurityHeaders,
   createReaiClients,
   handleCanonicalRedirect,
   handleWorkersDevRobots,
   jsonResponse,
   timingSafeEqual,
   verifyWebhookHmac,
+  withAssetHeaders,
 } from "../../../reai/sdk/index.mjs";
 
 const CANONICAL_HOST = "";
 const MAX_WEBHOOK_BYTES = 256 * 1024;
-const STATIC_ASSET_RE =
-  /\.(?:avif|css|ico|jpe?g|js|json|map|mp4|png|svg|webm|webp|woff2?)$/i;
 
 /**
  * Stream-read a bounded UTF-8 body so oversized webhook payloads cannot exhaust Worker memory.
@@ -146,21 +144,14 @@ export default {
       );
     }
 
+    if (url.pathname.startsWith("/api/")) {
+      return jsonResponse(
+        { error: "Not found" },
+        { url, status: 404, cacheControl: "no-store", csp: DEFAULT_STATIC_CSP },
+      );
+    }
+
     const assetResponse = await env.ASSETS.fetch(request);
-    const headers = new Headers(assetResponse.headers);
-    applySecurityHeaders(headers, { url, csp: DEFAULT_STATIC_CSP });
-    headers.set(
-      "Cache-Control",
-      assetResponse.ok
-        ? STATIC_ASSET_RE.test(url.pathname)
-          ? "public, max-age=3600, stale-while-revalidate=86400"
-          : "public, max-age=300, stale-while-revalidate=3600"
-        : "no-store",
-    );
-    return new Response(assetResponse.body, {
-      status: assetResponse.status,
-      statusText: assetResponse.statusText,
-      headers,
-    });
+    return withAssetHeaders(assetResponse, request, { csp: DEFAULT_STATIC_CSP });
   },
 };

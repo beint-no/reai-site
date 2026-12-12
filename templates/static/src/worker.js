@@ -20,6 +20,13 @@ export default createStaticSiteWorker({
       if (!isSameOriginRequest(request)) {
         return jsonResponse({ error: "Invalid origin" }, { url, status: 403, cacheControl: "no-store" });
       }
+      if (env.NEWSLETTER_RATE_LIMIT?.limit) {
+        const key = request.headers.get("CF-Connecting-IP") || "unknown";
+        const { success } = await env.NEWSLETTER_RATE_LIMIT.limit({ key });
+        if (!success) {
+          return jsonResponse({ error: "Too many requests" }, { url, status: 429, cacheControl: "no-store" });
+        }
+      }
       const { site } = createReaiClients(env);
       if (!site) {
         return jsonResponse({ error: "Newsletter is not configured" }, { url, status: 503, cacheControl: "no-store" });
@@ -48,7 +55,6 @@ export default createStaticSiteWorker({
         await unwrapSiteDelivery(
           site.subscribeNewsletter({
             ...payload,
-            ...(typeof body?.locale === "string" && body.locale.trim() ? { locale: body.locale.trim() } : {}),
             ...(env.TURNSTILE_SECRET_KEY ? { humanVerified: true } : {}),
           }),
         );

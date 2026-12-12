@@ -277,6 +277,21 @@ func frontendRules() []Rule {
 			Description: "Every <link rel=\"canonical\"> must declare an absolute https:// URL",
 		},
 		{
+			ID:          "html/no-duplicate-canonical",
+			Severity:    SeverityError,
+			Description: "Every HTML document must declare at most one <link rel=\"canonical\"> element",
+		},
+		{
+			ID:          "html/idref-exists",
+			Severity:    SeverityError,
+			Description: "Every aria-labelledby, aria-describedby, aria-controls, popovertarget, and commandfor reference must match an id in the same HTML document",
+		},
+		{
+			ID:          "html/no-link-to-redirect",
+			Severity:    SeverityError,
+			Description: "Internal <a href> links must point to the canonical destination URL rather than a redirected source path in public/_redirects",
+		},
+		{
 			ID:          "html/no-js-leak",
 			Severity:    SeverityError,
 			Description: "Prohibit leaked JavaScript values ([object Object], undefined, NaN) in rendered or static HTML markup",

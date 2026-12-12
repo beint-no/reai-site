@@ -681,3 +681,83 @@ func TestV20NamespaceAndNewRules(t *testing.T) {
 		}
 	}
 }
+
+func TestV216EvergreenRules(t *testing.T) {
+	tmp := t.TempDir()
+	mustWrite := func(rel, content string) {
+		t.Helper()
+		p := filepath.Join(tmp, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	mustWrite("AGENTS.md", "# Test site\n")
+	mustWrite("wrangler.jsonc", `{
+  "name": "test-site",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "routes": [{ "pattern": "example.no", "custom_domain": true }, { "pattern": "www.example.no", "custom_domain": true }],
+  "assets": { "directory": "./public", "binding": "ASSETS" },
+  "observability": { "enabled": true }
+}`)
+	mustWrite("src/worker.js", "export default { fetch() { return new Response('ok'); } };\n")
+	mustWrite("public/_redirects", "/old-about /about 301\n/old-about /team 301\n/broken bad-dest 301\n")
+	mustWrite("public/_headers", "/*\n  X-Robots-Tag: noindex, nofollow\n  Content-Security-Policy: script-src 'unsafe-eval'\n  Access-Control-Allow-Origin: *\n  Access-Control-Allow-Credentials: true\n")
+	mustWrite("public/about.html", "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>About</title><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><meta name=\"description\" content=\"About\"></head><body><h1>About</h1></body></html>\n")
+	mustWrite("public/index.html", `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Home</title>
+  <meta name="description" content="Home">
+  <link rel="canonical" href="https://example.no/">
+  <link rel="canonical" href="https://example.no/home">
+</head>
+<body>
+  <h1 id="title">Home</h1>
+  <a href="/old-about">Old About</a>
+  <button type="button" popovertarget="missing-pop" aria-labelledby="title missing-label">Open</button>
+</body>
+</html>`)
+
+	hub, err := DiscoverSingleRepo(tmp, DefaultPolicy())
+	if err != nil {
+		t.Fatal(err)
+	}
+	findings := Run(hub, Options{})
+	hasRule := func(rule, substr string) bool {
+		for _, f := range findings {
+			if f.Rule == rule && strings.Contains(f.Message, substr) {
+				return true
+			}
+		}
+		return false
+	}
+
+	if !hasRule("html/no-link-to-redirect", "/old-about") {
+		t.Errorf("expected html/no-link-to-redirect for /old-about, got: %+v", findings)
+	}
+	if !hasRule("html/no-duplicate-canonical", "duplicate") {
+		t.Errorf("expected html/no-duplicate-canonical, got: %+v", findings)
+	}
+	if !hasRule("html/idref-exists", "missing-pop") || !hasRule("html/idref-exists", "missing-label") {
+		t.Errorf("expected html/idref-exists for missing-pop & missing-label, got: %+v", findings)
+	}
+	if !hasRule("assets/valid-redirects", "duplicate redirect source") {
+		t.Errorf("expected assets/valid-redirects duplicate source error, got: %+v", findings)
+	}
+	if !hasRule("assets/valid-redirects", "redirect destination") {
+		t.Errorf("expected assets/valid-redirects invalid destination error, got: %+v", findings)
+	}
+	if !hasRule("assets/headers-no-noindex-on-live-domain", "X-Robots-Tag noindex") {
+		t.Errorf("expected assets/headers-no-noindex-on-live-domain, got: %+v", findings)
+	}
+	if !hasRule("assets/headers-security", "'unsafe-eval'") || !hasRule("assets/headers-security", "Access-Control-Allow-Origin: *") {
+		t.Errorf("expected assets/headers-security for unsafe-eval & wildcard CORS, got: %+v", findings)
+	}
+}

@@ -21,6 +21,12 @@ type anchorRef struct {
 	line int
 }
 
+type idRefAttr struct {
+	attr string
+	id   string
+	line int
+}
+
 // runHTMLBatch evaluates all enabled html/* rules in a single zero-allocation byte-level pass
 // over each HTML file, skipping HTML comments and <script>/<style> rawtext bodies.
 func runHTMLBatch(repo *RepoContext, rulePrefix string) []Finding {
@@ -175,11 +181,15 @@ func scanHTMLFile(repo *RepoContext, f SourceFile, rulePrefix string, out []Find
 	var (
 		seenMissing      map[string]bool
 		seenMissingLinks map[string]bool
+		seenRedirectLinks map[string]bool
 		seenIDs          map[string]bool
 		labelFors        []labelForRef
 		anchorRefs       []anchorRef
+		idRefAttrs       []idRefAttr
 		redirects        []string
 		redirectsLoaded  bool
+		redirectMap      map[string]string
+		redirectMapLoaded bool
 
 		isFullDoc              bool
 		htmlTagLine            int
@@ -213,6 +223,8 @@ func scanHTMLFile(repo *RepoContext, f SourceFile, rulePrefix string, out []Find
 		reportedImgDims          bool
 		reportedOgImage          bool
 		reportedCanonical        bool
+		canonicalCount           int
+		reportedDupCanonical     bool
 		reportedProtoRelURL      bool
 		reportedLegacyScriptType bool
 		h1Count                  int
@@ -595,6 +607,8 @@ func scanHTMLFile(repo *RepoContext, f SourceFile, rulePrefix string, out []Find
 					httpEquiv = a.val
 				} else if equalFoldASCII(an, "aria-label") && trimSpaceASCII(a.val) != "" {
 					hasAriaName = true
+				} else if equalFoldASCII(an, "commandfor") && trimSpaceASCII(a.val) != "" {
+					idRefAttrs = appendIDRefs(idRefAttrs, "commandfor", a.val, lineAt(lt))
 				}
 			case 11:
 				if equalFoldASCII(an, "aria-hidden") && equalFoldASCII(trimSpaceASCII(a.val), "true") {
@@ -603,10 +617,19 @@ func scanHTMLFile(repo *RepoContext, f SourceFile, rulePrefix string, out []Find
 			case 13:
 				if equalFoldASCII(an, "fetchpriority") {
 					fetchPriorityVal = a.val
+				} else if equalFoldASCII(an, "aria-controls") && trimSpaceASCII(a.val) != "" {
+					idRefAttrs = appendIDRefs(idRefAttrs, "aria-controls", a.val, lineAt(lt))
+				} else if equalFoldASCII(an, "popovertarget") && trimSpaceASCII(a.val) != "" {
+					idRefAttrs = appendIDRefs(idRefAttrs, "popovertarget", a.val, lineAt(lt))
 				}
 			case 15:
 				if equalFoldASCII(an, "aria-labelledby") && trimSpaceASCII(a.val) != "" {
 					hasAriaName = true
+					idRefAttrs = appendIDRefs(idRefAttrs, "aria-labelledby", a.val, lineAt(lt))
+				}
+			case 16:
+				if equalFoldASCII(an, "aria-describedby") && trimSpaceASCII(a.val) != "" {
+					idRefAttrs = appendIDRefs(idRefAttrs, "aria-describedby", a.val, lineAt(lt))
 				}
 			}
 		}
@@ -773,10 +796,40 @@ func scanHTMLFile(repo *RepoContext, f SourceFile, rulePrefix string, out []Find
 						if !equalFoldASCII(frag, "top") && !strings.ContainsAny(frag, "{}$") {
 							anchorRefs = append(anchorRefs, anchorRef{id: frag, line: lineAt(lt)})
 						}
-					} else if len(trimmedHref) > 0 && len(pubFiles) > 0 && ruleEnabled("html/internal-link-exists", rulePrefix) {
+					} else if len(trimmedHref) > 0 && len(pubFiles) > 0 && (ruleEnabled("html/internal-link-exists", rulePrefix) || ruleEnabled("html/no-link-to-redirect", rulePrefix)) {
 						if target, isExplicitHTML, ok := resolveInternalPageLink(f.RelPath, pubRoot, trimmedHref); ok {
+							if ruleEnabled("html/no-link-to-redirect", rulePrefix) {
+								if !redirectMapLoaded {
+									redirectMapLoaded = true
+									redirectMap = loadStaticRedirectMap(repo, pubRoot)
+								}
+								if len(redirectMap) > 0 {
+									trimmedTarget := strings.TrimSuffix(target, "/")
+									dest, isRedir := redirectMap[target]
+									if !isRedir && trimmedTarget != "" {
+										dest, isRedir = redirectMap[trimmedTarget]
+									}
+									if isRedir {
+										if seenRedirectLinks == nil {
+											seenRedirectLinks = map[string]bool{}
+										}
+										if !seenRedirectLinks[target] {
+											seenRedirectLinks[target] = true
+											out = append(out, Finding{
+												Rule:     "html/no-link-to-redirect",
+												Severity: SeverityError,
+												Repo:     repo.Name,
+												File:     f.RelPath,
+												Line:     lineAt(lt),
+												Message:  fmt.Sprintf("internal link %q points to redirected source %q (-> %q in _redirects)", trimmedHref, target, dest),
+												Hint:     fmt.Sprintf("link directly to the canonical destination %q instead of the redirect", dest),
+											})
+										}
+									}
+								}
+							}
 							checkClean := !repo.HasSiteAPI() && pubFiles["/index.html"] && !hasPrefixFoldASCII(target, "/api/") && !hasPrefixFoldASCII(target, "/auth/")
-							if isExplicitHTML || checkClean {
+							if ruleEnabled("html/internal-link-exists", rulePrefix) && (isExplicitHTML || checkClean) {
 								if !redirectsLoaded {
 									redirectsLoaded = true
 									redirects = loadPublicRedirects(repo, pubRoot)
@@ -920,19 +973,34 @@ func scanHTMLFile(repo *RepoContext, f SourceFile, rulePrefix string, out []Find
 						Hint:     `remove redundant type="text/css" from <link rel="stylesheet">`,
 					})
 				}
-				if !reportedCanonical && containsWordFoldASCII(relVal, "canonical") && ruleEnabled("html/canonical-https", rulePrefix) {
-					val := trimSpaceASCII(hrefVal)
-					if !hasPrefixFoldASCII(val, "https://") {
-						reportedCanonical = true
+				if containsWordFoldASCII(relVal, "canonical") {
+					canonicalCount++
+					if canonicalCount > 1 && !reportedDupCanonical && ruleEnabled("html/no-duplicate-canonical", rulePrefix) {
+						reportedDupCanonical = true
 						out = append(out, Finding{
-							Rule:     "html/canonical-https",
+							Rule:     "html/no-duplicate-canonical",
 							Severity: SeverityError,
 							Repo:     repo.Name,
 							File:     f.RelPath,
 							Line:     lineAt(lt),
-							Message:  fmt.Sprintf("canonical link href %q is not an absolute https:// URL", val),
-							Hint:     "use a full https://<canonical-domain>/... URL for <link rel=\"canonical\">",
+							Message:  "contains duplicate <link rel=\"canonical\"> elements in the same document",
+							Hint:     "keep a single canonical <link rel=\"canonical\"> per HTML document so search engines do not ignore both",
 						})
+					}
+					if !reportedCanonical && ruleEnabled("html/canonical-https", rulePrefix) {
+						val := trimSpaceASCII(hrefVal)
+						if !hasPrefixFoldASCII(val, "https://") {
+							reportedCanonical = true
+							out = append(out, Finding{
+								Rule:     "html/canonical-https",
+								Severity: SeverityError,
+								Repo:     repo.Name,
+								File:     f.RelPath,
+								Line:     lineAt(lt),
+								Message:  fmt.Sprintf("canonical link href %q is not an absolute https:// URL", val),
+								Hint:     "use a full https://<canonical-domain>/... URL for <link rel=\"canonical\">",
+							})
+						}
 					}
 				}
 			}
@@ -1175,6 +1243,31 @@ func scanHTMLFile(repo *RepoContext, f SourceFile, rulePrefix string, out []Find
 		}
 	}
 
+	// Cross-check aria-labelledby / aria-describedby / aria-controls / popovertarget / commandfor IDREFs.
+	if isFullDoc && len(idRefAttrs) > 0 && ruleEnabled("html/idref-exists", rulePrefix) {
+		var seenBrokenIDRef map[string]bool
+		for _, ref := range idRefAttrs {
+			if !seenIDs[ref.id] {
+				if seenBrokenIDRef == nil {
+					seenBrokenIDRef = map[string]bool{}
+				}
+				key := ref.attr + ":" + ref.id
+				if !seenBrokenIDRef[key] {
+					seenBrokenIDRef[key] = true
+					out = append(out, Finding{
+						Rule:     "html/idref-exists",
+						Severity: SeverityError,
+						Repo:     repo.Name,
+						File:     f.RelPath,
+						Line:     ref.line,
+						Message:  fmt.Sprintf("%s=%q references an id that does not exist in this document", ref.attr, ref.id),
+						Hint:     fmt.Sprintf("add id=%q to the target element or fix the %s attribute", ref.id, ref.attr),
+					})
+				}
+			}
+		}
+	}
+
 	if isFullDoc {
 		if htmlTagLine > 0 && !hasLang && ruleEnabled("html/lang-attr", rulePrefix) {
 			out = append(out, Finding{
@@ -1359,4 +1452,16 @@ func hasAccessibleInnerName(inner string) bool {
 		i++
 	}
 	return false
+}
+
+func appendIDRefs(dst []idRefAttr, attr, val string, line int) []idRefAttr {
+	if strings.Contains(val, "${") || strings.Contains(val, "{{") {
+		return dst
+	}
+	for _, tok := range strings.Fields(val) {
+		if tok != "" {
+			dst = append(dst, idRefAttr{attr: attr, id: tok, line: line})
+		}
+	}
+	return dst
 }
