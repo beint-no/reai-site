@@ -99,6 +99,7 @@ function currentLandingAttribution(includeReferrer) {
   const utmSource = cleanTag(params.get("utm_source"), 100);
   const utmMedium = cleanTag(params.get("utm_medium"), 100);
   const utmCampaign = cleanTag(params.get("utm_campaign"), 150);
+  const utmId = cleanTag(params.get("utm_id"), 100);
   const utmContent = cleanTag(params.get("utm_content"), 150);
   const utmTerm = cleanTag(params.get("utm_term"), 150);
   const referrerHost = includeReferrer
@@ -107,6 +108,7 @@ function currentLandingAttribution(includeReferrer) {
   if (utmSource) out.utmSource = utmSource;
   if (utmMedium) out.utmMedium = utmMedium;
   if (utmCampaign) out.utmCampaign = utmCampaign;
+  if (utmId) out.utmId = utmId;
   if (utmContent) out.utmContent = utmContent;
   if (utmTerm) out.utmTerm = utmTerm;
   if (referrerHost) out.referrerHost = referrerHost;

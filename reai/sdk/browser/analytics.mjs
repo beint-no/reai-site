@@ -16,6 +16,7 @@ const UTM_PARAM_FIELDS = [
   ["utm_source", "utmSource", 100],
   ["utm_medium", "utmMedium", 100],
   ["utm_campaign", "utmCampaign", 150],
+  ["utm_id", "utmId", 100],
   ["utm_content", "utmContent", 150],
   ["utm_term", "utmTerm", 150],
 ];

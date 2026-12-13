@@ -875,6 +875,7 @@ test("supports /reai/cart-quote, /reai/analytics, Idempotency-Key validation, an
             utmSource: "meta",
             utmMedium: "paid_social",
             utmCampaign: "winter_2026",
+            utmId: "21489123456",
             utmContent: "ad_1",
             utmTerm: "boots",
             referrerHost: "instagram.com",
@@ -893,6 +894,7 @@ test("supports /reai/cart-quote, /reai/analytics, Idempotency-Key validation, an
   assert.equal(analyticsPayload.events[0].utmSource, "meta");
   assert.equal(analyticsPayload.events[0].utmMedium, "paid_social");
   assert.equal(analyticsPayload.events[0].utmCampaign, "winter_2026");
+  assert.equal(analyticsPayload.events[0].utmId, "21489123456");
   assert.equal(analyticsPayload.events[0].referrerHost, "instagram.com");
 
   // Invalid Idempotency-Key rejected
@@ -915,6 +917,7 @@ test("supports /reai/cart-quote, /reai/analytics, Idempotency-Key validation, an
         utmSource: "meta",
         utmMedium: "paid_social",
         utmCampaign: "winter_2026",
+        utmId: "21489123456",
         referrerHost: "instagram.com",
       },
       "/checkout/start?market=default&locale=en",
@@ -936,6 +939,7 @@ test("supports /reai/cart-quote, /reai/analytics, Idempotency-Key validation, an
   assert.equal(checkoutPayload.utmSource, "meta");
   assert.equal(checkoutPayload.utmMedium, "paid_social");
   assert.equal(checkoutPayload.utmCampaign, "winter_2026");
+  assert.equal(checkoutPayload.utmId, "21489123456");
   assert.equal(checkoutPayload.referrerHost, "instagram.com");
 });
 

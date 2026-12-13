@@ -23,6 +23,7 @@ const ATTRIBUTION_FIELDS = /** @type {const} */ ([
   ["utmSource", 100],
   ["utmMedium", 100],
   ["utmCampaign", 150],
+  ["utmId", 100],
   ["utmContent", 150],
   ["utmTerm", 150],
   ["referrerHost", 253],
@@ -192,6 +193,7 @@ export function sanitizeAnalyticsBatch(body) {
       !validOptionalString(event.utmSource, 100) ||
       !validOptionalString(event.utmMedium, 100) ||
       !validOptionalString(event.utmCampaign, 150) ||
+      !validOptionalString(event.utmId, 100) ||
       !validOptionalString(event.utmContent, 150) ||
       !validOptionalString(event.utmTerm, 150) ||
       !validOptionalString(event.referrerHost, 253)

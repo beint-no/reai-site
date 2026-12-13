@@ -305,7 +305,7 @@ test("createStorefrontAnalytics respects GPC/DNT/preview hosts, captures UTMs + 
       return new Response(null, { status: 204 });
     },
     getLocation: () => ({
-      href: "https://shop.no/products/coat?utm_source=instagram&utm_campaign=winter",
+      href: "https://shop.no/products/coat?utm_source=instagram&utm_campaign=winter&utm_id=21489123456",
       hostname: "shop.no",
       pathname: "/products/coat",
     }),
@@ -325,6 +325,7 @@ test("createStorefrontAnalytics respects GPC/DNT/preview hosts, captures UTMs + 
   const firstEvent = /** @type {any} */ (sent[0]).events[0];
   assert.equal(firstEvent.utmSource, "instagram");
   assert.equal(firstEvent.utmCampaign, "winter");
+  assert.equal(firstEvent.utmId, "21489123456");
   assert.equal(firstEvent.referrerHost, "google.com");
 
   // Preview host & GPC must disable tracking completely.
@@ -766,8 +767,9 @@ test("storefront worker helpers validate JSON/checkout/analytics, load availabil
   assert.equal(parseCheckoutLines({ lines: [{ variantId: validId, quantity: 99 }] }), null);
 
   // extractAttribution & sanitizeAnalyticsBatch
-  assert.deepEqual(extractAttribution({ utmSource: " google ", utmCampaign: "", referrerHost: "example.no" }), {
+  assert.deepEqual(extractAttribution({ utmSource: " google ", utmCampaign: "", utmId: " 21489123456 ", referrerHost: "example.no" }), {
     utmSource: "google",
+    utmId: "21489123456",
     referrerHost: "example.no",
   });
   const sanitized = sanitizeAnalyticsBatch({
