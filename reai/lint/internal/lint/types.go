@@ -103,6 +103,10 @@ type WranglerConfig struct {
 	Assets            *WranglerAssets
 	D1Databases       []WranglerD1Database
 	CronTriggers      []string
+	HasSendEmail      bool
+	HasKVNamespaces   bool
+	HasR2Buckets      bool
+	HasQueues         bool
 	Routes            []WranglerRoute
 	Vars              map[string]string
 	PreviewVars       map[string]string

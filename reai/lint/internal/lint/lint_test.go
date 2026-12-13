@@ -1662,3 +1662,101 @@ func TestV215EvergreenSafetyAndA11yRules(t *testing.T) {
 		}
 	}
 }
+
+func TestV217BindingPreservationAndReferrerOriginConflict(t *testing.T) {
+	dir := t.TempDir()
+	write := func(rel, body string) {
+		t.Helper()
+		p := filepath.Join(dir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("wrangler.jsonc", `{
+		"$schema": "https://unpkg.com/wrangler/config-schema.json",
+		"name": "v217-bad",
+		"main": "src/worker.js",
+		"compatibility_date": "2026-12-01",
+		"observability": { "enabled": true },
+		"triggers": { "crons": ["0 6 * * *"] },
+		"send_email": [{ "name": "EMAIL", "destination_address": "store@example.no" }]
+	}`)
+	write("tools/build-production.mjs", `const keys = ["name", "vars", "d1_databases"];`)
+	write("src/worker.js", `export default {
+  async fetch(request) {
+    if (request.method === "POST" && request.headers.get("Origin") !== new URL(request.url).origin) {
+      return new Response("forbidden", { status: 403 });
+    }
+    return new Response('<form method="post"><button type="submit">Go</button></form>', {
+      headers: { "Content-Type": "text/html", "Referrer-Policy": "no-referrer" },
+    });
+  },
+  async scheduled() {},
+};
+`)
+
+	hub, err := DiscoverSingleRepo(dir, DefaultPolicy())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, f := range Run(hub, Options{}) {
+		got[f.Rule] += f.Message + "\n"
+	}
+	if !strings.Contains(got["wrangler/build-production-preserves-bindings"], `"triggers"`) ||
+		!strings.Contains(got["wrangler/build-production-preserves-bindings"], `"send_email"`) {
+		t.Errorf("expected triggers and send_email findings; got %q", got["wrangler/build-production-preserves-bindings"])
+	}
+	if got["worker/no-referrer-origin-conflict"] == "" {
+		t.Errorf("expected worker/no-referrer-origin-conflict to fire; got %v", got)
+	}
+
+	// Clean repo must produce zero findings for both rules.
+	cleanDir := t.TempDir()
+	writeClean := func(rel, body string) {
+		t.Helper()
+		p := filepath.Join(cleanDir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeClean("wrangler.jsonc", `{
+		"$schema": "https://unpkg.com/wrangler/config-schema.json",
+		"name": "v217-good",
+		"main": "src/worker.js",
+		"compatibility_date": "2026-12-01",
+		"observability": { "enabled": true },
+		"triggers": { "crons": ["0 6 * * *"] },
+		"send_email": [{ "name": "EMAIL", "destination_address": "store@example.no" }]
+	}`)
+	writeClean("tools/build-production.mjs", `const keys = ["name", "vars", "d1_databases", "triggers", "send_email"];`)
+	writeClean("src/worker.js", `export default {
+  async fetch(request) {
+    if (request.method === "POST" && request.headers.get("Origin") !== new URL(request.url).origin) {
+      return new Response("forbidden", { status: 403 });
+    }
+    return new Response("ok", {
+      headers: { "Referrer-Policy": "same-origin" },
+    });
+  },
+  async scheduled() {},
+};
+`)
+
+	cleanHub, err := DiscoverSingleRepo(cleanDir, DefaultPolicy())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range Run(cleanHub, Options{}) {
+		switch f.Rule {
+		case "wrangler/build-production-preserves-bindings", "worker/no-referrer-origin-conflict":
+			t.Errorf("unexpected finding on clean repo: %+v", f)
+		}
+	}
+}
