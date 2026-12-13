@@ -8,10 +8,10 @@ import {
   documentUrl,
   generateSiteApiTypes,
   generatedTypesUrl,
-  readSiteOpenApi,
-} from "./site-openapi.mjs";
+  readSiteCatalog,
+} from "./site-agentsapi.mjs";
 
-const document = await readSiteOpenApi();
+const document = await readSiteCatalog();
 const requiredPaths = [
   "/site/v1/site",
   "/site/v1/commerce/storefront",
@@ -25,17 +25,16 @@ const requiredPaths = [
   "/site/v1/commerce/checkout-sessions",
 ];
 
-const missingPaths = requiredPaths.filter((path) => !document.paths?.[path]);
-if (missingPaths.length) throw new Error(`Site API OpenAPI is missing paths: ${missingPaths.join(", ")}`);
+const cards = Object.values(document.operations);
+const missingPaths = requiredPaths.filter((path) => !cards.some((card) => card.path === path));
+if (missingPaths.length) throw new Error(`Site API AgentsAPI is missing paths: ${missingPaths.join(", ")}`);
 
-const contractOperations = Object.entries(document.paths).flatMap(([path, methods]) =>
-  Object.keys(methods).filter((method) => ["get", "post", "put", "patch", "delete"].includes(method))
-    .map((method) => `${method.toUpperCase()} ${path}`));
+const contractOperations = cards.map(({ method, path }) => method + " " + path);
 const documentedOperations = operations.map(([, method, path]) => `${method} ${path}`);
 if (JSON.stringify([...contractOperations].sort()) !== JSON.stringify([...documentedOperations].sort()))
   throw new Error("Demo educational operation coverage differs from the live Site contract.");
 
-const imageProperties = document.components?.schemas?.ProductImage?.properties || {};
+const imageProperties = document.schemas?.ProductImage?.properties || {};
 const missingImageProperties = ["url", "alt", "width", "height", "renditions"].filter((name) => !imageProperties[name]);
 if (missingImageProperties.length) {
   throw new Error(`ProductImage is missing properties: ${missingImageProperties.join(", ")}`);
@@ -47,4 +46,4 @@ if (generatedTypes !== expectedTypes) {
   throw new Error("Generated Site API declarations are stale; run npm run generate:site-api");
 }
 
-console.log(`Validated ${document.info?.title || "Site API"} ${document.info?.version || ""} at ${documentUrl}.`);
+console.log(`Validated ${document.title || "Site API"} ${document.version || ""} at ${documentUrl}.`);

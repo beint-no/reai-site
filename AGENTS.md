@@ -8,7 +8,7 @@ Open-source platform repository for building websites and storefronts on ReAI: t
 - `templates/`: all standalone site templates (`storefront/`, `static/`, `app/`, plus `shared/` config), each with its own declarative `template.json` manifest used by both `npm run export` and ReAI's managed site provisioner.
 - `demo/`: live demo Worker (`nettbutikk.reai.no`), showcases, and offline seed fixtures.
 - `docs/`: focused integration guides for humans and agents.
-- `tools/`: repository-local scripts (lint/SDK runners, release builders, starter exporter, OpenAPI checks).
+- `tools/`: repository-local scripts (lint/SDK runners, release builders, starter exporter, AgentsAPI checks).
 
 ## Local workflow
 
@@ -16,7 +16,7 @@ Open-source platform repository for building websites and storefronts on ReAI: t
 npm ci
 npm run demo     # offline preview with fictional fixtures; checkout disabled
 npm run dev      # local Worker using ignored .dev.vars
-npm run check    # lint, typecheck, tests, docs, dry-run bundle, OpenAPI check
+npm run check    # lint, typecheck, tests, docs, dry-run bundle, AgentsAPI check
 npm run export -- storefront /absolute/path/to/new-repo  # or: static | app
 ```
 
@@ -41,4 +41,4 @@ npm run export -- storefront /absolute/path/to/new-repo  # or: static | app
 - [Troubleshooting](docs/troubleshooting.md)
 - [Shared libraries (`reai/`)](reai/README.md) · [`reai-site-lint`](reai/lint/README.md)
 
-OpenAPI explorers: [Site delivery API](https://app.reai.no/openapi/site/ui) · [Public management API](https://app.reai.no/openapi/public/ui)
+AgentsAPI explorers: [Site delivery API](https://app.reai.no/agentsapi/site/ui) · [Public management API](https://app.reai.no/agentsapi/public/ui)

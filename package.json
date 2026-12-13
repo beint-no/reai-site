@@ -36,7 +36,7 @@
     "build": "node tools/examples.mjs build storefront",
     "check:workers": "wrangler deploy --dry-run && wrangler deploy --dry-run --config templates/static/wrangler.jsonc && wrangler deploy --dry-run --config templates/app/wrangler.jsonc && node tools/examples.mjs check storefront",
     "check:docs": "node tools/check-docs.mjs",
-    "check:contract": "node tools/check-openapi.mjs",
+    "check:contract": "node tools/check-agentsapi.mjs",
     "check:dependencies": "npm audit --audit-level=high",
     "generate:site-api": "node tools/generate-site-api.mjs",
     "dev": "wrangler dev",

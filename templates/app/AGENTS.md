@@ -13,6 +13,6 @@ Standalone Cloudflare Worker app seeded from `beint-no/reai-site` (`app`) with R
 - Keep `REAI_API_TOKEN` strictly in Worker secrets; never send it to the browser or commit it.
 - Never cache `/api/*` responses in `caches.default`; always return `Cache-Control: no-store`.
 - Gate every `/api/app/*` route behind Worker-side authentication, and verify inbound ReAI webhooks via `verifyWebhookHmac`.
-- Grant only the minimum Public API scopes required in ReAI Settings (`https://app.reai.no/openapi/public/ui`).
+- Grant only the minimum Public API scopes required in ReAI Settings (`https://app.reai.no/agentsapi/public/ui`).
 
 Guide: https://github.com/beint-no/reai-site

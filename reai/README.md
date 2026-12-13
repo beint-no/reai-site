@@ -4,7 +4,7 @@ Everything inside `reai/` is shared across ReAI websites, storefronts, templates
 
 ## Structure
 
-- `reai/client/`: typed ESM client for `/site/v1/*` (`index.mjs` + generated `site-api.d.ts`). Regenerate declarations from the live OpenAPI document with `npm run generate:site-api`.
+- `reai/client/`: typed ESM client for `/site/v1/*` (`index.mjs` + generated `site-api.d.ts`). Regenerate declarations from the live AgentsAPI document with `npm run generate:site-api`.
 - `reai/sdk/`: zero-dependency composable runtime helpers (`index.mjs` barrel + `manifest.json` SHA-256 integrity manifest):
   - `reai/sdk/worker/`: dual-API client factory (`createReaiClients`), Public API client (`/api/*`), tenant-isolated `caches.default`, security headers & redirects, response/asset builders, auto-escaping `html\`...\`` & JSON-LD/sitemap helpers, checkout/Turnstile/analytics guards, and static-site Worker factory.
   - `reai/sdk/shared/`: zero-dependency runtime helpers usable in both Workers and browsers (`searchItems`, `searchCatalog`, Nordic text normalization & typo tolerance).

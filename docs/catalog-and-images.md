@@ -1,6 +1,6 @@
 # Catalog, images & availability
 
-See the [Site delivery OpenAPI](https://app.reai.no/openapi/site/ui) for exact paths, query parameters, and response schemas.
+See the [Site delivery AgentsAPI](https://app.reai.no/agentsapi/site/ui) for exact paths, query parameters, and response schemas.
 
 ## Coherent storefront snapshot vs. live availability
 

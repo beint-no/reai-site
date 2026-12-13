@@ -4,7 +4,7 @@
   "files": {
     "reai/client/index.mjs": "34a99cefd0f0a0375c7d12a2f2a604553cc7bb64abe17038f0992e1f4b17ad45",
     "reai/client/package.json": "9d1ad83e9633653840c42e4ee7ab91d5b095dfe5a3244f813232f23cbdd94957",
-    "reai/client/site-api.d.ts": "764371ffe9860d2ad704da441b7eec0db7b9d47d54bd08711557157838997270",
+    "reai/client/site-api.d.ts": "b36992c00f6af8c5beeef4d9b6b15be685680dc15fd224080775d62c714122f4",
     "reai/sdk/browser/analytics.mjs": "68702903f4ee12fa657d23794f65c8af18f03f4160e552859eb78923e2dd60bb",
     "reai/sdk/browser/dom.mjs": "bb0fa4d80f8c18982a23b42d074443aec0bf5b2b18ca6de7e9364dddc67c500d",
     "reai/sdk/browser/turnstile.mjs": "dea2c6f4ea170c51eeb3dca069801e2807876cd475b0a7bbdf1c4e7e5f4101e1",
@@ -18,7 +18,7 @@
     "reai/sdk/worker/html.mjs": "e26aa08815b3f48361aafb5470c2618222444398791918ab7543ecf9f6450d67",
     "reai/sdk/worker/jsonld.mjs": "39cf897a423946bf1a2c4ab0b65786a762d9d0bb0d3ee2b14e590f443ab12b1a",
     "reai/sdk/worker/markets.mjs": "26699ebe9ad86eab3fe821a00e625cf2fb17384158c1477068e6f459d25fb9b5",
-    "reai/sdk/worker/public-api.mjs": "4981d791d8aea643687c66dac16ec593ac84b44e262703e862865643f280db3c",
+    "reai/sdk/worker/public-api.mjs": "0446ffd152353e94beb2c5950d79c1b67cf9ee81eb6fccd407cd4c1e77f98a5f",
     "reai/sdk/worker/response.mjs": "f685fcadd6050446f8a098746de333796b87e59e13bbc3b2643dc10199c3882c",
     "reai/sdk/worker/security.mjs": "45971e065550b06722b4239675da55e284c4fc4c0460f23a2b6ddc0c133c5bfe",
     "reai/sdk/worker/static.mjs": "dca208695b6399a520f5489eac06377d3784cfb6577abfcf82b0c670b9b8f827",

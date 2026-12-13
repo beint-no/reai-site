@@ -11,7 +11,7 @@
  * - Supports optional `X-Tenant-Id` header for multi-tenant tokens.
  * - Provides `paginate()` matching ReAI's `{ items, hasNext, totalItems }` pagination contract.
  *
- * OpenAPI specification: https://app.reai.no/openapi/public
+ * AgentsAPI specification: https://app.reai.no/agentsapi/public
  */
 
 import { SDK_VERSION } from "../version.mjs";
