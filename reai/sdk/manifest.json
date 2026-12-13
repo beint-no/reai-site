@@ -1,16 +1,16 @@
 {
   "package": "@reai/site-sdk",
-  "version": "2.16.0",
+  "version": "2.17.0",
   "files": {
     "reai/client/index.mjs": "34a99cefd0f0a0375c7d12a2f2a604553cc7bb64abe17038f0992e1f4b17ad45",
     "reai/client/package.json": "9d1ad83e9633653840c42e4ee7ab91d5b095dfe5a3244f813232f23cbdd94957",
-    "reai/client/site-api.d.ts": "c568e6d756b6c43897e058e1c2e2fe44c939d434babfdc39faccac0993cc4ef0",
-    "reai/sdk/browser/analytics.mjs": "cacef796539fc641938da9bb77ca471a4e5e84276e0c2015cb8310fc80477841",
+    "reai/client/site-api.d.ts": "764371ffe9860d2ad704da441b7eec0db7b9d47d54bd08711557157838997270",
+    "reai/sdk/browser/analytics.mjs": "68702903f4ee12fa657d23794f65c8af18f03f4160e552859eb78923e2dd60bb",
     "reai/sdk/browser/dom.mjs": "bb0fa4d80f8c18982a23b42d074443aec0bf5b2b18ca6de7e9364dddc67c500d",
     "reai/sdk/browser/turnstile.mjs": "dea2c6f4ea170c51eeb3dca069801e2807876cd475b0a7bbdf1c4e7e5f4101e1",
     "reai/sdk/index.mjs": "de4b8c5bfc2eecea582352ab5eb48a70f71fc253546381bc91c809833ab787c7",
     "reai/sdk/shared/search.mjs": "0144037aa3634f56315493275e22eb862392828620ea4b839959080267d72182",
-    "reai/sdk/version.mjs": "9177bfa050d32b8ec163adfdf82579df675cbeea5f70ef4155692a1d3c0318c1",
+    "reai/sdk/version.mjs": "9701ddd405216de2c9d1ceb6a0c0702c877b13fd2d83f3ee4da2f327f116be0e",
     "reai/sdk/worker/analytics.mjs": "76fa8364673eda752f1acf32f6ff1f710339d5b3383fd709805f8a44254f92f2",
     "reai/sdk/worker/cache.mjs": "6f5ded3d911b2b010a50493becbb3912c571ea3da7a9087de0645fd2a6aa80b0",
     "reai/sdk/worker/checkout.mjs": "b4257a2eb0d0550c183ed4572884e974abc4feeab3794436151079f910093296",
@@ -22,7 +22,7 @@
     "reai/sdk/worker/response.mjs": "f685fcadd6050446f8a098746de333796b87e59e13bbc3b2643dc10199c3882c",
     "reai/sdk/worker/security.mjs": "45971e065550b06722b4239675da55e284c4fc4c0460f23a2b6ddc0c133c5bfe",
     "reai/sdk/worker/static.mjs": "dca208695b6399a520f5489eac06377d3784cfb6577abfcf82b0c670b9b8f827",
-    "reai/sdk/worker/storefront.mjs": "7c863102226d17ce0dbe28d2a8718cb8a5e424abd097716a2d952bc6f2fe2e1a",
+    "reai/sdk/worker/storefront.mjs": "3e20a2f9066d67a8935160fa7babc8b324229673737906fc5aa64e6541a2ef71",
     "reai/sdk/worker/subscribe.mjs": "7a1a75977d486bbf02f1ba763dc3749df70203091c82d5d4edf54d95f4b8ec10",
     "reai/sdk/worker/turnstile.mjs": "e96ba716afff6553a78fd6e5222d59dbd00447da2c7aa86c4d6ce20bb8701ac7"
   }

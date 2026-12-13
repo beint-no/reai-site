@@ -996,8 +996,8 @@ lessons.push(
       {
         title: ["Standard UTM og henvisende domene", "Standard UTMs and referring host"],
         text: [
-          "På første sidevisning i en 30-minutters økt leser nettbutikken standard UTM-parametere (utm_source, utm_medium, utm_campaign, utm_content, utm_term) og eksternt henvisende domene (referrerHost — kun vertsnavn som google.no eller instagram.com, uten sti eller spørring). Rå URL-er, fulle henvisere og klikk-ID-er som fbclid og gclid sendes aldri til ReAI.",
-          "On the first page view of a 30-minute session, the storefront reads standard UTM parameters (utm_source, utm_medium, utm_campaign, utm_content, utm_term) and the external referring hostname (referrerHost — domain only, such as google.com or instagram.com, without path or query). Raw URLs, full referrers and click IDs such as fbclid and gclid never leave the browser."
+          "På første sidevisning i en 30-minutters økt leser nettbutikken standard UTM-parametere (utm_source, utm_medium, utm_campaign, utm_id, utm_content, utm_term) og eksternt henvisende domene (referrerHost — kun vertsnavn som google.no eller instagram.com, uten sti eller spørring). Rå URL-er, fulle henvisere og klikk-ID-er som fbclid og gclid sendes aldri til ReAI.",
+          "On the first page view of a 30-minute session, the storefront reads standard UTM parameters (utm_source, utm_medium, utm_campaign, utm_id, utm_content, utm_term) and the external referring hostname (referrerHost — domain only, such as google.com or instagram.com, without path or query). Raw URLs, full referrers and click IDs such as fbclid and gclid never leave the browser."
         ]
       },
       {
