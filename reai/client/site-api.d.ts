@@ -1,6 +1,6 @@
 /**
  * This file was generated from the ReAI Site AgentsAPI document.
- * Run npm run generate:site-api instead of editing it.
+ * Regenerate upstream in beint-no/reai-site with npm run generate:site-api.
  */
 
 export interface paths {
@@ -15,6 +15,9 @@ export interface paths {
         put?: never;
         /**
          * Record anonymous storefront events
+         * Requires — Up to 25 anonymous events with stable UUIDs. Exclude personal data.
+         * Effects — Records analytics. Live batches can attribute campaign visits and enable direct campaign links.
+         * Retry — Resend the same event UUIDs to deduplicate within the Site.
          * @description Up to 25 events per batch, deduplicated by Site and event UUID. No email, address, click IDs, arbitrary properties or raw URL query strings. Server receipt time is authoritative. Browser events are untrusted funnel signals; checkout/order counts come from ReAI sessions. Never send personal data. Raw events retained 180 days. A page_view may include standard UTM parameters (utmSource, utmMedium, utmCampaign, utmId, utmContent, utmTerm) and an external referrerHost (domain only, no path/query) for aggregate traffic-source reporting, as well as campaignRecipient (the opaque UUID from an email link) to record the original recipient’s first landing visit within this tenant. emailVisitTracking=true advertises client support and automatically enables direct campaign links after a live batch. Preview/unknown origins do not record email clicks or enable this capability.
          */
         post: operations["siteAnalyticsApi_record"];
@@ -69,6 +72,9 @@ export interface paths {
         put?: never;
         /**
          * Quote a cart with current prices and stock
+         * Requires — Published variants and quantities. Leave price calculation to ReAI.
+         * Effects — Returns current prices and validates stock without creating a checkout or reserving inventory.
+         * Retry — Repeat to refresh prices and availability.
          * @description Read-only. Uses checkout pricing and validates the complete requested stock demand. Discounts require an explicit checkout code; no promotion is selected automatically. Returns product totals before shipping. Creates no checkout, customer, order, payment, reservation or tracking event. Works with read-only preview credentials. Never accepts browser prices or discount amounts.
          */
         post: operations["siteDeliveryApi_cartQuote"];
@@ -106,6 +112,10 @@ export interface paths {
         put?: never;
         /**
          * Create an immutable checkout snapshot
+         * Requires — Trusted server, writable Site credential and a unique Idempotency-Key per checkout.
+         * Effects — Creates a checkout snapshot without reserving stock or charging the shopper.
+         * Retry — Reuse the same key and unchanged request after a timeout. Use a new key for a changed cart.
+         * 409 INSUFFICIENT_STOCK → Review stockIssues and adjust the cart before creating a new checkout.
          * @description Call this from a trusted backend or Worker with a Site credential and Idempotency-Key. The request supplies the frozen checkout lines and optional returnUrl and delivery countryCode within the selected market. Keep the Site credential server-side; never send it to the browser. Open the returned checkoutUrl in the shopper's browser to complete contact, shipping, and payment. Submit bundle variant IDs and bundle counts without expanding components. Stock validation combines shared components across the whole cart and returns 409 INSUFFICIENT_STOCK with stockIssues when it cannot fit. Creating a session does not reserve stock; the components are atomically reserved when payment starts.
          */
         post: operations["siteDeliveryApi_createCheckoutSession"];
@@ -134,6 +144,10 @@ export interface paths {
         head?: never;
         /**
          * Save merchant checkout details
+         * Requires — Editable checkout and current revision.
+         * Effects — Persists submitted checkout details and selections. Applying a gift card does not spend its balance.
+         * Retry — Read the latest checkout before retrying. Reconcile changes before submitting a new revision.
+         * CHECKOUT_CHANGED → Reload the checkout and review the new revision.
          * @description Uses optimistic revision locking. Set complete for final contact/address validation. Submit code to apply an explicitly entered discount or gift card; whitespace is ignored and a matching gift card takes precedence. Do not combine code with discountCode or giftCardCode. Omitted fields preserve applied codes. Empty discountCode or giftCardCode removes that specific code. Gift cards are prepaid tender, not a discount; applying a code does not spend its balance. Changing the address clears delivery selection. Locked payments cannot be edited.
          */
         patch: operations["siteCheckoutDetailsApi_update"];
@@ -170,6 +184,9 @@ export interface paths {
         put?: never;
         /**
          * Change the delivery country
+         * Requires — Current revision, supported destination and Idempotency-Key.
+         * Effects — Updates the checkout. Crossing markets replaces the draft and resets shipping and discounts.
+         * Retry — Keep the same key for the same change. Reload on revision conflict and use the returned checkout ID.
          * @description Uses configured countries and currency prices. For a different market, creates a fresh quote and retires the previous draft atomically. Idempotency-Key is required. Contact/address are retained; shipping and discounts must be selected again.
          */
         post: operations["siteCheckoutDetailsApi_country"];
@@ -190,6 +207,9 @@ export interface paths {
         put?: never;
         /**
          * Find delivery options and pickup points
+         * Requires — Checkout ID and delivery address.
+         * Effects — Looks up delivery options without saving a selection.
+         * Retry — Repeat for a changed address. Save the chosen option with PATCH.
          * @description Read-only discovery for the supplied address. Returns localized service names/descriptions, carrier identity/logo, pickup label, location type and optional distance in meters. Pass an optionToken to fetch only its pickup points; filter name/address/postalCode/city locally without further carrier calls. Persist selection with PATCH and the current revision.
          */
         post: operations["siteCheckoutDetailsApi_options"];
@@ -210,6 +230,10 @@ export interface paths {
         put?: never;
         /**
          * Prepare payment for a merchant checkout
+         * Requires — Complete, editable merchant checkout and current revision.
+         * Effects — Prepares payment without charging the shopper or reserving stock.
+         * Retry — Read the checkout before retrying. Use the returned payment URL to continue.
+         * Payment redirect → Check checkout status to confirm the result.
          * @description Validates complete details and prepares an unpayable provider session. Returns a ReAI paymentUrl; no provider credentials or sessionData are delivered to the merchant. ReAI reserves stock and finalizes payment on the payment page.
          */
         post: operations["siteCheckoutDetailsApi_prepare"];
@@ -322,6 +346,9 @@ export interface paths {
         put?: never;
         /**
          * Submit a product review for moderation
+         * Requires — Live Site credential and an abuse-protected review form.
+         * Effects — Stores an unverified review pending moderation.
+         * Retry — Avoid automatic retries that could submit duplicate reviews.
          * @description Live credentials only. New reviews are pending and unverified. Protect shopper-facing forms against abuse.
          */
         post: operations["siteProductReviewApi_submit"];
@@ -342,6 +369,9 @@ export interface paths {
         put?: never;
         /**
          * Request one back-in-stock email for a published variant
+         * Requires — Consent for one alert, an unavailable published variant and a configured back-in-stock flow.
+         * Effects — Registers one stock notification without granting newsletter consent.
+         * Retry — Identical waiting requests are deduplicated. Reconfirm consent after expiry.
          * @description Requires explicit consent for one notification. Only currently unavailable published variants qualify. Does not grant newsletter consent. Repeated waiting requests are idempotent. Requests expire after 180 days. Requires the configured back-in-stock flow.
          */
         post: operations["siteDeliveryApi_subscribeStock"];
@@ -379,6 +409,9 @@ export interface paths {
         put?: never;
         /**
          * Email a purchased gift card to a recipient
+         * Requires — Live credential and an email-link session for the buyer of an active card.
+         * Effects — Queues a recipient email with the redeemable code. The buyer keeps access.
+         * Retry — Repeat only with the same card and recipient. This does not queue another email.
          * @description Requires a session created through a one-time email link. Send the verified session in X-Customer-Session. Queues one email per active purchased card, with optional names and a personal message. Repeating the same code and recipient returns 202 without queuing again. The buyer retains access to the same redeemable code.
          */
         post: operations["siteCustomerApi_emailGiftCard"];
@@ -419,6 +452,9 @@ export interface paths {
         put?: never;
         /**
          * Email a one-time customer sign-in link
+         * Requires — Shopper requested sign-in. Use a return URL on the registered site.
+         * Effects — May send a single-use sign-in link by email.
+         * Retry — Avoid automatic resends. An accepted response does not confirm delivery or an existing account.
          * @description Fallback login when a customer does not have an order number handy. Always returns accepted=true without revealing whether the email exists. Appends ?token=... to returnUrl on the site's registered domain.
          */
         post: operations["siteCustomerApi_requestLoginLink"];
@@ -459,6 +495,9 @@ export interface paths {
         put?: never;
         /**
          * Submit a return, exchange, or mixed return/exchange request for an order
+         * Requires — Signed-in owner, eligible order items and Idempotency-Key.
+         * Effects — Creates a return request. Can book a carrier label and send confirmation emails.
+         * Retry — Reuse the key and identical payload for the same request. Never rotate keys to retry an uncertain booking.
          * @description Idempotent by Idempotency-Key. Supports per-item resolutions (REFUND, EXCHANGE, STORE_CREDIT) in a single parcel, automatically books a carrier return label/QR code when configured in tenant shipping settings, and sends confirmation emails.
          */
         post: operations["siteCustomerApi_createReturn"];
@@ -480,6 +519,9 @@ export interface paths {
         post?: never;
         /**
          * Cancel an unused customer return request
+         * Requires — Signed-in owner and a return still in REQUESTED status.
+         * Effects — Cancels the request and releases the quantities for a corrected return.
+         * Retry — Check order and return status before retrying or creating a replacement.
          * @description Cancels a return request while its status is still REQUESTED (before carrier scan or warehouse receipt), freeing the item quantities so the customer can submit a corrected request.
          */
         delete: operations["siteCustomerApi_cancelReturn"];
@@ -539,7 +581,12 @@ export interface paths {
         get: operations["siteCustomerApi_currentSession"];
         put?: never;
         post?: never;
-        /** Sign out the current customer session */
+        /**
+         * Sign out the current customer session
+         * Requires — Forward the current session in X-Customer-Session.
+         * Effects — Revokes the supplied session. Clear the storefront cookie too.
+         * Retry — Repeating logout for an inactive session is safe.
+         */
         delete: operations["siteCustomerApi_deleteSession"];
         options?: never;
         head?: never;
@@ -557,6 +604,9 @@ export interface paths {
         put?: never;
         /**
          * Sign in a customer with email and order number
+         * Requires — Email matching the supplied order number.
+         * Effects — Issues a customer session token for the storefront.
+         * Retry — Another successful sign-in can issue another session. Keep the token in an HttpOnly cookie.
          * @description Verifies that the email matches an existing non-draft order with the supplied order number and creates a customer session token. Store the returned token in an HttpOnly cookie on the storefront Worker and forward it in X-Customer-Session.
          */
         post: operations["siteCustomerApi_createSession"];
@@ -577,6 +627,9 @@ export interface paths {
         put?: never;
         /**
          * Exchange a one-time email sign-in link token for a customer session
+         * Requires — Unused, valid login token.
+         * Effects — Consumes the link and issues a customer session token.
+         * Retry — Do not replay a consumed link. Request a fresh link if the session was lost.
          * @description Atomically consumes a single-use login link token and returns a customer session token.
          */
         post: operations["siteCustomerApi_createSessionFromLink"];
@@ -597,6 +650,9 @@ export interface paths {
         put?: never;
         /**
          * Subscribe to the Site owner's newsletter
+         * Requires — Explicit newsletter consent and signup-enabled lists.
+         * Effects — Updates email marketing consent and list preferences.
+         * Retry — Repeating the same submission is idempotent.
          * @description Accepts an email and optional name with explicit newsletter consent, plus optional email marketing list handles (lists and removeLists) to record or update topic preferences for lists with website signup enabled. Reuses the tenant's customer consent records without changing existing customer details. Repeated submissions are idempotent; omitting lists leaves existing memberships unchanged. Returns the same receipt for new and existing contacts; ensures enrollment in the configured welcome flow at most once per email and store, including existing subscribers. Explicit welcomeDiscount=true selects the separately enabled welcome_discount flow instead, at most once per email and store even for existing subscribers. An unavailable offer or disallowed list rejects the request without saving consent. Does not create a discount. Double opt-in by default: unless the site sets humanVerified after its own server-side bot check, and the address or the site shows no sign of signup abuse (the address joined another store recently, its inbox is being flooded, or signups surge far above the site's normal), ReAI emails the address a confirmation link and records nothing else (including list changes) until it is confirmed. At most one confirmation per address and week is sent across all sites. The receipt is the same either way.
          */
         post: operations["siteDeliveryApi_subscribeNewsletter"];
@@ -1526,8 +1582,8 @@ export interface operations {
             };
         };
         responses: {
-            /** @description OK */
-            200: {
+            /** @description Batch processed without a response body */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3718,13 +3774,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description OK */
+            /** @description PDF document */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": string;
+                    "application/pdf": string;
                 };
             };
             /** @description Bad request */
@@ -3796,13 +3852,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description OK */
+            /** @description PDF document */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": string;
+                    "application/pdf": string;
                 };
             };
             /** @description Bad request */

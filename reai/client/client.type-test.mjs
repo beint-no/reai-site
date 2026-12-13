@@ -12,3 +12,13 @@ client.createCheckoutSession({}, { market: "default", locale: "nb-NO" }, "idempo
 
 // @ts-expect-error raw API requests are private so consumers must use typed operations
 client.request("/site/v1/commerce/catalog");
+
+const reviews = await (await client.productReviews("sample")).json();
+reviews.averageRating;
+// @ts-expect-error review pages have a known shape
+reviews.inventedField;
+
+const suggestions = await (await client.checkoutAddressSuggestions("id", "adr", "NO")).json();
+suggestions[0]?.streetAddress;
+// @ts-expect-error address suggestions are an array
+suggestions.streetAddress;
