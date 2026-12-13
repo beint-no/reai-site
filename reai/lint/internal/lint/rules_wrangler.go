@@ -626,5 +626,53 @@ func wranglerRules() []Rule {
 				return out
 			},
 		},
+		{
+			ID:          "wrangler/build-production-preserves-bindings",
+			Severity:    SeverityError,
+			Description: "tools/build-production.mjs must preserve Wrangler runtime bindings and triggers declared in wrangler.jsonc (triggers, send_email, kv_namespaces, r2_buckets, queues)",
+			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
+				buildProdPath := filepath.Join(repo.AbsPath, "tools", "build-production.mjs")
+				data, err := os.ReadFile(buildProdPath)
+				if err != nil {
+					return nil
+				}
+				buildScript := string(data)
+				needed := map[string]bool{}
+				for _, w := range repo.Wranglers {
+					if w.ParseErr != nil || w.IsTemplate || w.IsLegacy || w.IsAlias {
+						continue
+					}
+					if len(w.CronTriggers) > 0 {
+						needed["triggers"] = true
+					}
+					if w.HasSendEmail {
+						needed["send_email"] = true
+					}
+					if w.HasKVNamespaces {
+						needed["kv_namespaces"] = true
+					}
+					if w.HasR2Buckets {
+						needed["r2_buckets"] = true
+					}
+					if w.HasQueues {
+						needed["queues"] = true
+					}
+				}
+				var out []Finding
+				for _, key := range []string{"triggers", "send_email", "kv_namespaces", "r2_buckets", "queues"} {
+					if needed[key] && !strings.Contains(buildScript, key) {
+						out = append(out, Finding{
+							Rule:     "wrangler/build-production-preserves-bindings",
+							Severity: SeverityError,
+							Repo:     repo.Name,
+							File:     "tools/build-production.mjs",
+							Message:  fmt.Sprintf("wrangler.jsonc declares %q, but tools/build-production.mjs does not preserve it", key),
+							Hint:     fmt.Sprintf("include %q in the copied wrangler config keys in tools/build-production.mjs so production CI deploys keep it", key),
+						})
+					}
+				}
+				return out
+			},
+		},
 	}
 }

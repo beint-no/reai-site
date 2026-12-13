@@ -36,6 +36,9 @@ var (
 	requestJsonCallRe     = regexp.MustCompile(`\brequest\.json\s*\(`)
 	dataUriIconLinkRe     = regexp.MustCompile(`(?i)<link\b[^>]*(?:\brel\s*=\s*["'][^"']*\bicon\b[^"']*["'][^>]*\bhref\s*=\s*["']data:|\bhref\s*=\s*["']data:[^"']*["'][^>]*\brel\s*=\s*["'][^"']*\bicon\b)`)
 	cspImgSrcDirectiveRe  = regexp.MustCompile(`(?i)\bimg-src\s+([^;"` + "`" + `\n]+)`)
+	noReferrerPolicyRe    = regexp.MustCompile(`(?i)(?:["']referrer-policy["']\s*[,:]|\breferrerPolicy\s*:)\s*["']no-referrer["']`)
+	originHeaderCheckRe   = regexp.MustCompile(`(?i)\.headers\.get\s*\(\s*["']origin["']\s*\)`)
+	htmlPostFormRe        = regexp.MustCompile(`(?i)<form\b[^>]*\bmethod\s*=\s*["']?post\b|application/x-www-form-urlencoded`)
 )
 
 func activeMainWranglers(repo *RepoContext) []WranglerConfig {
@@ -1320,6 +1323,34 @@ func workerRules() []Rule {
 							})
 							break
 						}
+					}
+				}
+				return out
+			},
+		},
+		{
+			ID:          "worker/no-referrer-origin-conflict",
+			Severity:    SeverityError,
+			Description: "Prohibit Referrer-Policy: no-referrer in Workers serving HTML POST forms while validating the Origin header (browsers send Origin: null)",
+			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
+				var out []Finding
+				for _, f := range repo.WorkerSources {
+					if isVendoredReaiPath(f.RelPath) || strings.Contains(f.RelPath, ".test.") {
+						continue
+					}
+					if !originHeaderCheckRe.MatchString(f.Content) || !htmlPostFormRe.MatchString(f.Content) {
+						continue
+					}
+					if loc := noReferrerPolicyRe.FindStringIndex(f.Content); loc != nil {
+						out = append(out, Finding{
+							Rule:     "worker/no-referrer-origin-conflict",
+							Severity: SeverityError,
+							Repo:     repo.Name,
+							File:     f.RelPath,
+							Line:     lineNumberAt(f.Content, loc[0]),
+							Message:  `sets Referrer-Policy: "no-referrer" on an HTML POST form Worker that validates the Origin header (browsers send Origin: null)`,
+							Hint:     `use Referrer-Policy: "same-origin" or "strict-origin-when-cross-origin" so same-origin HTML POST forms include a valid Origin header`,
+						})
 					}
 				}
 				return out

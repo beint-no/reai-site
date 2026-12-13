@@ -638,8 +638,12 @@ func parseWranglerJSONC(rel, abs string, data []byte) WranglerConfig {
 		Triggers *struct {
 			Crons []string `json:"crons"`
 		} `json:"triggers"`
-		RateLimits []jsontext.Value `json:"ratelimits"`
-		Routes     []jsontext.Value `json:"routes"`
+		SendEmail    []jsontext.Value `json:"send_email"`
+		KVNamespaces []jsontext.Value `json:"kv_namespaces"`
+		R2Buckets    []jsontext.Value `json:"r2_buckets"`
+		Queues       jsontext.Value   `json:"queues"`
+		RateLimits   []jsontext.Value `json:"ratelimits"`
+		Routes       []jsontext.Value `json:"routes"`
 	}
 
 	if err := UnmarshalJSONC(data, &raw); err != nil {
@@ -697,6 +701,10 @@ func parseWranglerJSONC(rel, abs string, data []byte) WranglerConfig {
 			cfg.CronTriggers = append(cfg.CronTriggers, strings.TrimSpace(c))
 		}
 	}
+	cfg.HasSendEmail = len(raw.SendEmail) > 0
+	cfg.HasKVNamespaces = len(raw.KVNamespaces) > 0
+	cfg.HasR2Buckets = len(raw.R2Buckets) > 0
+	cfg.HasQueues = len(raw.Queues) > 0 && strings.TrimSpace(string(raw.Queues)) != "null"
 	cfg.HasRateLimits = len(raw.RateLimits) > 0
 
 	for _, r := range raw.Routes {
