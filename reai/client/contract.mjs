@@ -1,9 +1,9 @@
 export const documentUrl = process.env.REAI_SITE_AGENTSAPI_URL || "https://app.reai.no/agentsapi/site/catalog";
-export const generatedTypesUrl = new URL("../reai/client/site-api.d.ts", import.meta.url);
+export const generatedTypesUrl = new URL("./site-api.d.ts", import.meta.url);
 
 const generatedHeader = `/**
  * This file was generated from the ReAI Site AgentsAPI document.
- * Run npm run generate:site-api instead of editing it.
+ * Regenerate upstream in beint-no/reai-site with npm run generate:site-api.
  */
 
 `;
@@ -12,7 +12,7 @@ const parameterLocations = ["query", "header", "path", "cookie"];
 const emptyComponents = ["responses", "parameters", "requestBodies", "headers", "pathItems"];
 
 export async function readSiteCatalog() {
-  const response = await fetch(documentUrl, { headers: { Accept: "application/json" } });
+  const response = await fetch(documentUrl, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(15000) });
   if (!response.ok) throw new Error(`Could not read ${documentUrl}: HTTP ${response.status}`);
   const catalog = await response.json();
   if (catalog.agentsapi !== 1 || !catalog.operations || !catalog.schemas) {
@@ -28,6 +28,7 @@ export async function generateSiteApiTypes(document) {
     const method = card.method.toLowerCase();
     if (!card.path.startsWith("/site/v1/") || !methods.includes(method)) throw new Error("Unexpected Site route " + id);
     const path = paths[card.path] ??= {};
+    if (!/^[A-Za-z_$][\w$]*$/.test(id)) throw new Error("Invalid operation ID " + id);
     if (path[method]) throw new Error("Duplicate Site route " + id);
     const responses = { ...card.returns };
     for (const code of card.sharedResponses ?? []) {
@@ -58,7 +59,7 @@ function pathItemType(item) {
     ...methods.map((method) => {
       const operation = item[method];
       if (!operation) return `${method}?: never;`;
-      const doc = comment({ title: operation.title, description: operation.description });
+      const doc = comment(operation);
       return `${doc}${method}: operations[${JSON.stringify(operation.id)}];`;
     }),
   ]);
@@ -133,12 +134,14 @@ function member(name, node, required, type) {
 function comment(node) {
   const lines = [];
   if (node.title) lines.push(node.title);
+  if (node.method && node.path) lines.push(...guidance(node));
   if (node.format) lines.push(`Format: ${node.format}`);
   if (node.description) lines.push(`@description ${node.description}`);
   if (node.enum) lines.push(`@enum {${[node.type].flat().find((type) => type !== "null")}}`);
   if (node.example !== undefined) lines.push(`@example ${typeof node.example === "string" ? node.example : JSON.stringify(node.example)}`);
-  if (lines.length <= 1) return lines.length ? `/** ${lines[0]} */\n` : "";
-  return `/**\n${lines.map((line) => ` * ${line}`).join("\n")}\n */\n`;
+  const safe = lines.map(escapeComment);
+  if (safe.length <= 1) return safe.length ? `/** ${safe[0]} */\n` : "";
+  return `/**\n${safe.map((line) => ` * ${line}`).join("\n")}\n */\n`;
 }
 
 function block(members) {
@@ -148,3 +151,30 @@ function block(members) {
 function propertyName(name) {
   return /^[A-Za-z_$][\w$]*$|^\d+$/.test(name) ? name : JSON.stringify(name);
 }
+
+// Keep remote prose inside its comment, even for multiline Markdown or examples.
+export function escapeComment(value) {
+  return value.replaceAll("*/", "*&#47;").replace(/\s+/g, " ").trim();
+}
+
+export function guidance(card) {
+  return [
+    ...(card.preconditions ?? []).map(text => "Requires — " + text),
+    ...(card.effects ?? []).map(text => "Effects — " + text),
+    ...(card.retry ? ["Retry — " + card.retry] : []),
+    ...(card.outcomes ?? []).map(({ condition, action }) => condition + " → " + action),
+  ];
+}
+
+// Node-only command for sites that vendor the SDK. Never imported by the Worker.
+export async function checkContract() {
+  const { readFile } = await import("node:fs/promises");
+  const catalog = await readSiteCatalog();
+  if (await readFile(generatedTypesUrl, "utf8") !== await generateSiteApiTypes(catalog)) {
+    throw new Error("Site contract drift. Regenerate in beint-no/reai-site and sync the released SDK.");
+  }
+  console.log("Validated " + Object.keys(catalog.operations).length + " operations from " + documentUrl);
+  return catalog;
+}
+
+if (import.meta.main) await checkContract();

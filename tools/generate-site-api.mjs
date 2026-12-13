@@ -9,9 +9,13 @@ import {
   generateSiteApiTypes,
   generatedTypesUrl,
   readSiteCatalog,
-} from "./site-agentsapi.mjs";
+} from "../reai/client/contract.mjs";
 
-const generatedTypes = await generateSiteApiTypes(await readSiteCatalog());
+import { writeClient } from "./client-docs.mjs";
+
+const catalog = await readSiteCatalog();
+const generatedTypes = await generateSiteApiTypes(catalog);
+await writeClient(catalog);
 await mkdir(dirname(fileURLToPath(generatedTypesUrl)), { recursive: true });
 await writeFile(generatedTypesUrl, generatedTypes);
 console.log(`Generated ReAI Site API declarations from ${documentUrl}.`);

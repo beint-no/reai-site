@@ -4,7 +4,7 @@ Everything inside `reai/` is shared across ReAI websites, storefronts, templates
 
 ## Structure
 
-- `reai/client/`: typed ESM client for `/site/v1/*` (`index.mjs` + generated `site-api.d.ts`). Regenerate declarations from the live AgentsAPI document with `npm run generate:site-api`.
+- `reai/client/`: typed ESM client for `/site/v1/*` (`index.mjs` + generated `site-api.d.ts`). Method documentation, body types and success types come from the [Site AgentsAPI catalog](https://app.reai.no/agentsapi/site/catalog).
 - `reai/sdk/`: zero-dependency composable runtime helpers (`index.mjs` barrel + `manifest.json` SHA-256 integrity manifest):
   - `reai/sdk/worker/`: dual-API client factory (`createReaiClients`), Public API client (`/api/*`), tenant-isolated `caches.default`, security headers & redirects, response/asset builders, auto-escaping `html\`...\`` & JSON-LD/sitemap helpers, checkout/Turnstile/analytics guards, and static-site Worker factory.
   - `reai/sdk/shared/`: zero-dependency runtime helpers usable in both Workers and browsers (`searchItems`, `searchCatalog`, Nordic text normalization & typo tolerance).
@@ -25,6 +25,14 @@ import { createReaiClients } from "./reai/sdk/index.mjs";
 
 const { site, publicApi } = createReaiClients(env);
 ```
+
+## Site contract
+
+Read method documentation in your editor or directly in `reai/client/index.mjs`. Check preconditions, effects and retries before writes. Missing guidance means unknown. Inspect `result.response.status` before parsing JSON. Read PDFs with `result.response.arrayBuffer()`.
+
+In this repository, run `npm run generate:site-api` and then `npm run build:sdk-release` to refresh declarations, method documentation and the integrity manifest. The generator exercises the wrappers with a fake transport. It never invokes a live checkout or sends email. Keep the transport and non-body parameter tags handwritten.
+
+In a consumer, run `node reai/client/contract.mjs` to compare the installed declarations with production. Update via the released SDK when the contract changes. The Node checker stays outside the Worker bundle. Set `REAI_SITE_AGENTSAPI_URL` to check a local Site catalog.
 
 ## Distribution (GitHub Releases)
 

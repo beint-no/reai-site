@@ -2,16 +2,11 @@
 
 import { operations } from "../demo/content/education.mjs";
 
-import { readFile } from "node:fs/promises";
+import { checkContract } from "../reai/client/contract.mjs";
+import { checkClient } from "./client-docs.mjs";
 
-import {
-  documentUrl,
-  generateSiteApiTypes,
-  generatedTypesUrl,
-  readSiteCatalog,
-} from "./site-agentsapi.mjs";
-
-const document = await readSiteCatalog();
+const document = await checkContract();
+await checkClient(document);
 const requiredPaths = [
   "/site/v1/site",
   "/site/v1/commerce/storefront",
@@ -39,11 +34,3 @@ const missingImageProperties = ["url", "alt", "width", "height", "renditions"].f
 if (missingImageProperties.length) {
   throw new Error(`ProductImage is missing properties: ${missingImageProperties.join(", ")}`);
 }
-
-const expectedTypes = await generateSiteApiTypes(document);
-const generatedTypes = await readFile(generatedTypesUrl, "utf8").catch(() => "");
-if (generatedTypes !== expectedTypes) {
-  throw new Error("Generated Site API declarations are stale; run npm run generate:site-api");
-}
-
-console.log(`Validated ${document.title || "Site API"} ${document.version || ""} at ${documentUrl}.`);
