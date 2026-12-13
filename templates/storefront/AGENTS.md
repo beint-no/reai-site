@@ -17,7 +17,7 @@ Use SDK primitives from `reai/sdk/index.mjs` instead of ad-hoc boilerplate: `han
 `createReaiClients(env)` from `reai/sdk/index.mjs` shares `REAI_API_BASE_URL` (`https://app.reai.no`) across two strictly separated server-only tiers:
 
 - **Site API (`/site/v1/*`, `REAI_SITE_CREDENTIAL`)**: storefront catalog, collections, filters, live stock, checkout, newsletter, and analytics. Safe to cache catalog/site reads with `createIsolatedSiteCache` (never cache live availability).
-- **Public API (`/api/*`, `REAI_API_TOKEN`, optional)**: privileged tenant API for custom backend features (subscriptions, invoices, bookings, customer portals; see `https://app.reai.no/openapi/public/ui`). Provisioned with zero scopes by default on managed storefronts—grant only the scopes needed in ReAI Settings. Keep `REAI_API_TOKEN` strictly in the Worker, never cache `/api/*` in `caches.default`, and gate every Public API route behind Worker-side auth.
+- **Public API (`/api/*`, `REAI_API_TOKEN`, optional)**: privileged tenant API for custom backend features (subscriptions, invoices, bookings, customer portals; see `https://app.reai.no/agentsapi/public/ui`). Provisioned with zero scopes by default on managed storefronts—grant only the scopes needed in ReAI Settings. Keep `REAI_API_TOKEN` strictly in the Worker, never cache `/api/*` in `caches.default`, and gate every Public API route behind Worker-side auth.
 
 ## Launch checklist
 

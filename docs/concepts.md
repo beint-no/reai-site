@@ -44,4 +44,4 @@ sequenceDiagram
 
 Disabling a tenant's `onlineStoreEnabled` module blocks Site delivery while retaining Site data and allowing in-flight payments to settle.
 
-Canonical contracts: [Site delivery API](https://app.reai.no/openapi/site/ui) · [Public management API](https://app.reai.no/openapi/public/ui)
+Canonical contracts: [Site delivery API](https://app.reai.no/agentsapi/site/ui) · [Public management API](https://app.reai.no/agentsapi/public/ui)

@@ -1,6 +1,6 @@
 # Site management API
 
-Site administration uses the [Public API (`/api/sites/*`)](https://app.reai.no/openapi/public/ui) with authorized tenant authentication—not the Site delivery credential.
+Site administration uses the [Public API (`/api/sites/*`)](https://app.reai.no/agentsapi/public/ui) with authorized tenant authentication—not the Site delivery credential.
 
 ## Setup sequence
 

@@ -567,7 +567,7 @@ export const lessons = [
     ],
     links: [
       [
-        "https://app.reai.no/openapi/public/ui",
+        "https://app.reai.no/agentsapi/public/ui",
         ["Se fraktkontrakten", "Read the shipping contract"],
       ],
       [
