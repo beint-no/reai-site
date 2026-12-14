@@ -340,7 +340,7 @@ export interface paths {
         };
         /**
          * Read published product reviews
-         * @description Newest first. Total and averageRating cover all published ratings. Limit is 1–50. An unrated product has a null average.
+         * @description Newest first. Total and averageRating cover all published ratings. An unrated product has a null average. Pass nextCursor for older reviews or previousCursor for newer ones as cursor with the same product and pageSize. Stop when absent.
          */
         get: operations["siteProductReviewApi_list"];
         put?: never;
@@ -430,7 +430,7 @@ export interface paths {
         };
         /**
          * List gift cards bought by the signed-in customer
-         * @description Requires a session created through a one-time email link. Send the verified session in X-Customer-Session. Lists cards issued from paid checkouts on this Site matching the verified buyer email, newest first. Codes can spend the balance. Keep the response private and use nextOffset to load additional cards.
+         * @description Requires a session created through a one-time email link. Send the verified session in X-Customer-Session. Lists cards issued from paid checkouts on this Site matching the verified buyer email, newest first. Codes can spend the balance. Keep responses private. Pass nextCursor unchanged as cursor with the same session and pageSize until absent.
          */
         get: operations["siteCustomerApi_listGiftCards"];
         put?: never;
@@ -1075,8 +1075,7 @@ export interface components {
         };
         SiteCustomerGiftCardPageDto: {
             giftCards: components["schemas"]["SiteCustomerGiftCardDto"][];
-            /** Format: int32 */
-            nextOffset?: number | null;
+            nextCursor?: string | null;
         };
         SiteCustomerIdentityRes: {
             email: string;
@@ -1503,6 +1502,8 @@ export interface components {
         SiteProductReviewPage: {
             averageRating?: number | null;
             items: components["schemas"]["SiteProductReview"][];
+            nextCursor?: string | null;
+            previousCursor?: string | null;
             /** Format: int64 */
             total: number;
         };
@@ -2991,8 +2992,8 @@ export interface operations {
     siteProductReviewApi_list: {
         parameters: {
             query?: {
-                limit?: number;
-                offset?: number;
+                cursor?: string | null;
+                pageSize?: number;
             };
             header?: never;
             path: {
@@ -3385,7 +3386,8 @@ export interface operations {
     siteCustomerApi_listGiftCards: {
         parameters: {
             query?: {
-                offset?: number;
+                cursor?: string | null;
+                pageSize?: number;
             };
             header?: {
                 "X-Customer-Session"?: string | null;

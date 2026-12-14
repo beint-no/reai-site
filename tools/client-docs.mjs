@@ -13,7 +13,7 @@ async function requestFor(name, parameters) {
   });
   const values = {
     context: { market: "test", locale: "en" }, body: {}, review: {},
-    variantIds: ["test"], offset: 0, limit: 5,
+    variantIds: ["test"], page: { cursor: "opaque", pageSize: 5 },
   };
   const args = parameters.map(key => values[key] ?? "{" + key + "}");
   const { response } = await client[name](...args);
@@ -33,6 +33,9 @@ function methodDocs(card, tags, request) {
   }
   for (const [name, input] of Object.entries(card.inputs?.query ?? {})) {
     if (input.required && !url.searchParams.has(name)) throw new Error("Missing query parameter " + name);
+  }
+  for (const name of url.searchParams.keys()) {
+    if (!Object.hasOwn(card.inputs?.query ?? {}, name)) throw new Error("Undocumented query parameter " + name + " on " + card.path);
   }
   const lines = [card.title ?? card.path, card.method + " " + card.path, ...guidance(card)];
   if (card.description) lines.push(card.description);
