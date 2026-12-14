@@ -620,7 +620,6 @@ async function handleDemo(request, env, ctx, url) {
         if (endpoint === "site") return response(site, 200, true);
         if (endpoint === "storefront") result = client.storefront(delivery);
         else if (endpoint === "catalog") result = client.catalog(delivery);
-        else if (endpoint === "products") result = client.products(delivery);
         else if (endpoint === "collections")
           result = client.collections(delivery);
         else if (

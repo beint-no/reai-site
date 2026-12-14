@@ -38,7 +38,7 @@ var (
 	cspImgSrcDirectiveRe  = regexp.MustCompile(`(?i)\bimg-src\s+([^;"` + "`" + `\n]+)`)
 	noReferrerPolicyRe    = regexp.MustCompile(`(?i)(?:["']referrer-policy["']\s*[,:]|\breferrerPolicy\s*:)\s*["']no-referrer["']`)
 	originHeaderCheckRe   = regexp.MustCompile(`(?i)\.headers\.get\s*\(\s*["']origin["']\s*\)`)
-	htmlPostFormRe        = regexp.MustCompile(`(?i)<form\b[^>]*\bmethod\s*=\s*["']?post\b|application/x-www-form-urlencoded`)
+	htmlPostFormRe        = regexp.MustCompile(`(?i)<form\b[^>]*\bmethod\s*=\s*["']?post\b`)
 )
 
 func activeMainWranglers(repo *RepoContext) []WranglerConfig {
@@ -822,9 +822,10 @@ func workerRules() []Rule {
 				lower := repo.SiteWorkerCodeLower()
 				readsSiteCatalog := strings.Contains(code, ".storefront(") ||
 					strings.Contains(code, ".site(") ||
-					strings.Contains(code, ".products(") ||
+					strings.Contains(code, ".catalog(") ||
 					strings.Contains(code, ".collections(") ||
-					strings.Contains(code, "/site/v1/storefront") ||
+					strings.Contains(code, "/site/v1/commerce/storefront") ||
+					strings.Contains(code, "/site/v1/commerce/catalog") ||
 					strings.Contains(code, "/site/v1/site")
 				if !readsSiteCatalog {
 					return nil

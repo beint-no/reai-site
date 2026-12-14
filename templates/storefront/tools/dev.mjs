@@ -213,8 +213,7 @@ export function startMockSiteApiServer() {
     if (
       req.method === "GET" &&
       (url.pathname === "/site/v1/commerce/storefront" ||
-        url.pathname === "/site/v1/commerce/catalog" ||
-        url.pathname === "/site/v1/commerce/products")
+        url.pathname === "/site/v1/commerce/catalog")
     ) {
       return sendJson(res, 200, catalog);
     }

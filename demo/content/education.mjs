@@ -1050,12 +1050,6 @@ export const operations = [
     ["Publisert katalog og priser", "Published catalog and prices"],
   ],
   [
-    "products",
-    "GET",
-    "/site/v1/commerce/products",
-    ["Publisert produktliste", "Published product list"],
-  ],
-  [
     "product",
     "GET",
     "/site/v1/commerce/products/{handle}",

@@ -11,7 +11,6 @@ const requiredPaths = [
   "/site/v1/site",
   "/site/v1/commerce/storefront",
   "/site/v1/commerce/catalog",
-  "/site/v1/commerce/products",
   "/site/v1/commerce/products/{handle}",
   "/site/v1/commerce/collections",
   "/site/v1/commerce/collections/{handle}",
