@@ -234,11 +234,11 @@ test("product pages emit JSON-LD from Site API values", async () =>
     },
   ));
 
-test("product-list explorer forwards the selected market/locale through the Site client", async () =>
+test("catalog explorer forwards the selected market/locale through the Site client", async () =>
   mocked(
     async () => {
       const r = await worker.fetch(
-        new Request("https://nettbutikk.reai.no/reai/products?lang=en"),
+        new Request("https://nettbutikk.reai.no/reai/catalog?lang=en"),
         env,
         {},
       );
@@ -248,7 +248,7 @@ test("product-list explorer forwards the selected market/locale through the Site
     async (input, init) => {
       if (String(input).endsWith("/site")) return site();
       const url = new URL(input);
-      assert.equal(url.pathname, "/site/v1/commerce/products");
+      assert.equal(url.pathname, "/site/v1/commerce/catalog");
       assert.equal(url.searchParams.get("market"), "default");
       assert.equal(url.searchParams.get("locale"), "en");
       assert.equal(

@@ -16,8 +16,6 @@ const STOREFRONT_PATH = "/site/v1/commerce/storefront";
 /** @type {keyof SiteApiPaths} */
 const CATALOG_PATH = "/site/v1/commerce/catalog";
 /** @type {keyof SiteApiPaths} */
-const PRODUCTS_PATH = "/site/v1/commerce/products";
-/** @type {keyof SiteApiPaths} */
 const PRODUCT_PATH = "/site/v1/commerce/products/{handle}";
 /** @type {keyof SiteApiPaths} */
 const COLLECTIONS_PATH = "/site/v1/commerce/collections";
@@ -210,19 +208,6 @@ export class ReaiSiteClient {
     return new SiteApiResponse(
       await this.#request(CATALOG_PATH, query, { headers }),
     );
-  }
-
-  /**
-   * List published products
-   * GET /site/v1/commerce/products
-   * On 304, use the cached representation instead of calling json().
-   * @param {DeliveryContext} context
-   * @returns {Promise<SiteApiResponse<SiteSchemas["SiteCatalogRes"]>>}
-   */
-  async products(context) {
-    /** @type {SiteApiPaths["/site/v1/commerce/products"]["get"]["parameters"]["query"]} */
-    const query = context;
-    return new SiteApiResponse(await this.#request(PRODUCTS_PATH, query));
   }
 
   /**

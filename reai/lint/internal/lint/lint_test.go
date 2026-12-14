@@ -1741,8 +1741,11 @@ func TestV217BindingPreservationAndReferrerOriginConflict(t *testing.T) {
     if (request.method === "POST" && request.headers.get("Origin") !== new URL(request.url).origin) {
       return new Response("forbidden", { status: 403 });
     }
-    return new Response("ok", {
-      headers: { "Referrer-Policy": "same-origin" },
+    if (request.headers.get("Content-Type") === "application/x-www-form-urlencoded") {
+      return new Response("accepted");
+    }
+    return new Response("private", {
+      headers: { "Referrer-Policy": "no-referrer" },
     });
   },
   async scheduled() {},
