@@ -174,3 +174,21 @@ test("attaches a default timeout signal unless disabled and rejects invalid time
   assert.throws(() => new ReaiSiteClient({ token: "site-token", timeoutMs: -1 }), RangeError);
   assert.throws(() => new ReaiSiteClient({ token: "site-token", timeoutMs: Number.NaN }), RangeError);
 });
+
+test("passes opaque cursors unchanged and omits them on the first page", async () => {
+  const client = new ReaiSiteClient({
+    baseUrl: "https://api.example/",
+    token: "site-token",
+    async fetch(input, init) { return new Request(input, init); },
+  });
+  const cursor = "a:b+/=5";
+  const first = (await client.customerGiftCards("session")).response;
+  assert.equal(new URL(first.url).search, "");
+  assert.equal(first.headers.get("X-Customer-Session"), "session");
+  for (const result of [
+    await client.productReviews("shoe", { cursor, pageSize: 5 }),
+    await client.customerGiftCards("session", { cursor, pageSize: 5 }),
+  ]) {
+    assert.deepEqual(Object.fromEntries(new URL(result.response.url).searchParams), { cursor, pageSize: "5" });
+  }
+});

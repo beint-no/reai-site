@@ -5,6 +5,8 @@
 /** @typedef {{ market: string, locale: string }} DeliveryContext */
 /** @typedef {{ baseUrl?: string, token: string, fetch?: typeof globalThis.fetch, timeoutMs?: number }} SiteApiClientOptions */
 
+/** @typedef {{ cursor?: string | null, pageSize?: number }} CursorPage */
+
 const DEFAULT_TIMEOUT_MS = 15_000;
 
 /** @type {keyof SiteApiPaths} */
@@ -540,16 +542,15 @@ export class ReaiSiteClient {
   /**
    * Read published product reviews
    * GET /site/v1/commerce/products/{handle}/reviews
-   * Newest first. Total and averageRating cover all published ratings. Limit is 1–50. An unrated product has a null average.
+   * Newest first. Total and averageRating cover all published ratings. An unrated product has a null average. Pass nextCursor for older reviews or previousCursor for newer ones as cursor with the same product and pageSize. Stop when absent.
    * @param {string} handle
-   * @param {number} [offset]
-   * @param {number} [limit]
+   * @param {CursorPage} [page]
    * @returns {Promise<SiteApiResponse<SiteSchemas["SiteProductReviewPage"]>>}
    */
-  async productReviews(handle, offset = 0, limit = 5) {
+  async productReviews(handle, page = {}) {
     const path = `${expandPath(PRODUCT_PATH, { handle })}/reviews`;
     return new SiteApiResponse(
-      await this.#request(path, { limit: String(limit), offset: String(offset) }),
+      await this.#request(path, { cursor: page.cursor, pageSize: page.pageSize }),
     );
   }
 
@@ -731,13 +732,13 @@ export class ReaiSiteClient {
   /**
    * List gift cards bought by the signed-in customer
    * GET /site/v1/customer/gift-cards
-   * Requires a session created through a one-time email link. Send the verified session in X-Customer-Session. Lists cards issued from paid checkouts on this Site matching the verified buyer email, newest first. Codes can spend the balance. Keep the response private and use nextOffset to load additional cards.
+   * Requires a session created through a one-time email link. Send the verified session in X-Customer-Session. Lists cards issued from paid checkouts on this Site matching the verified buyer email, newest first. Codes can spend the balance. Keep responses private. Pass nextCursor unchanged as cursor with the same session and pageSize until absent.
    * @param {string} sessionToken
-   * @param {number} [offset]
+   * @param {CursorPage} [page]
    * @returns {Promise<SiteApiResponse<SiteSchemas["SiteCustomerGiftCardPageDto"]>>}
    */
-  async customerGiftCards(sessionToken, offset = 0) {
-    return new SiteApiResponse(await this.#request(CUSTOMER_GIFT_CARDS_PATH, { offset }, {
+  async customerGiftCards(sessionToken, page = {}) {
+    return new SiteApiResponse(await this.#request(CUSTOMER_GIFT_CARDS_PATH, { cursor: page.cursor, pageSize: page.pageSize }, {
       headers: { "X-Customer-Session": sessionToken },
     }));
   }
