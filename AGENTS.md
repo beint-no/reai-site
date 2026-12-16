@@ -10,7 +10,7 @@ Open-source platform repository for building websites and storefronts on ReAI: t
 - `docs/`: focused integration guides for humans and agents.
 - `tools/`: repository-local scripts (lint/SDK runners, release builders, starter exporter, AgentsAPI checks).
 
-## Local workflow
+## Local workflow for this repository
 
 ```sh
 npm ci
@@ -26,7 +26,7 @@ npm run export -- storefront /absolute/path/to/new-repo  # or: static | app
 - **Credentials stay server-side**: keep `REAI_SITE_CREDENTIAL` and `REAI_API_TOKEN` in Cloudflare Worker secrets (or ignored `.dev.vars` locally). Never commit tokens or customer data.
 - **Demo assets are not template assets**: demo photography in `demo/public/assets/` is demo-only and excluded from starter exports.
 - **Checkout safety**: live checkout on `nettbutikk.reai.no` uses real Adyen LIVE payments—never charge a real card or submit unpaid invoice orders to test UI. Return redirects never prove payment.
-- **Manual Actions**: GitHub workflows run only via manual dispatch; run `npm run check` and deploy commands locally for normal work.
+- **GitHub Actions**: This repository uses manual dispatch. For a customer site, check its own `package.json` and workflows. See [deployment options](docs/cloudflare-deployment.md).
 - For a verified, low-risk SDK-only bump in a consumer repo, push directly to an up-to-date `main` where allowed. Run the consumer checks first. If a PR is needed, discard its Worker previews after merge and verify the active deployment is unchanged.
 
 ## Guides
