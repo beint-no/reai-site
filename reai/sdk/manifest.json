@@ -3,9 +3,9 @@
   "version": "4.0.0",
   "files": {
     "reai/client/contract.mjs": "236c514e299f65a86822f3cc8e6d2ad93e2066c14fe4bea32b5768b749defef3",
-    "reai/client/index.mjs": "e803b22960bb44078ec3621f74b19bb97129c6c11aade534f7a6d4c7c8b1dbae",
+    "reai/client/index.mjs": "01465d51dfc483f3c1a269f54b36d6b53817487402aa0f203dab4ffeddcacbad",
     "reai/client/package.json": "9d1ad83e9633653840c42e4ee7ab91d5b095dfe5a3244f813232f23cbdd94957",
-    "reai/client/site-api.d.ts": "e5313b8a063ace472ed38c06837a722534386a93ec5dc04f59e741db881abc2c",
+    "reai/client/site-api.d.ts": "940728f55427ac98fb7012183ba6bb9ea1401f6fc4f48934ec467d47294e1fdd",
     "reai/sdk/browser/analytics.mjs": "68702903f4ee12fa657d23794f65c8af18f03f4160e552859eb78923e2dd60bb",
     "reai/sdk/browser/dom.mjs": "bb0fa4d80f8c18982a23b42d074443aec0bf5b2b18ca6de7e9364dddc67c500d",
     "reai/sdk/browser/turnstile.mjs": "dea2c6f4ea170c51eeb3dca069801e2807876cd475b0a7bbdf1c4e7e5f4101e1",
