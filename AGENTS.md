@@ -38,6 +38,7 @@ npm run export -- storefront /absolute/path/to/new-repo  # or: static | app
 - [Checkout, shipping & B2B/EHF](docs/checkout.md)
 - [Markets & localization](docs/markets-and-localization.md)
 - [Site management API](docs/management.md)
+- [SEO migration](docs/seo-migration.md) — follow before replacing an existing site, including moves that keep the same domain.
 - [Cloudflare deployment](docs/cloudflare-deployment.md)
 - [Troubleshooting](docs/troubleshooting.md)
 - [Shared libraries (`reai/`)](reai/README.md) · [`reai-site-lint`](reai/lint/README.md)

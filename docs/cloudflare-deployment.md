@@ -1,6 +1,6 @@
 # Cloudflare deployment
 
-Sites run on Cloudflare Workers with Static Assets.
+Sites run on Cloudflare Workers with Static Assets. Before switching an existing domain, complete the [SEO migration checklist](seo-migration.md) and verify the production hostname separately from the preview.
 
 ## Native static asset primitives
 
