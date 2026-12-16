@@ -338,9 +338,6 @@ const localized = (text, context) =>
 function lessonCards(context) {
   return `<div class="lesson-grid">${lessons.map((lesson, i) => `<a class="lesson-card" href="/learn/${lesson.slug}/"><div class="lesson-card-top"><span>${String(i + 1).padStart(2, "0")}</span><span class="lesson-icon" aria-hidden="true">${h(lesson.icon)}</span></div><span class="eyebrow">${h(localized(lesson.tag, context))}</span><h2>${h(localized(lesson.title, context))}</h2><p>${h(localized(lesson.summary, context))}</p><span class="small-link">${language(context.locale) === "nb" ? "Prøv og lær" : "Try and learn"} ↗</span></a>`).join("")}</div>`;
 }
-function learningTeaser(context) {
-  return `<section class="shell learning-section"><div class="section-heading"><div><span class="eyebrow">A SMALL SHOP. A BIG LESSON.</span><h2>${language(context.locale) === "nb" ? "Lær mens du bygger." : "Learn as you build."}</h2></div><a class="under-link" href="/features/">${copy[language(context.locale)].features} ↗</a></div>${lessonCards(context)}</section>`;
-}
 function operationHref(key, method) {
   if (key.startsWith("customer-")) return "https://app.reai.no/agentsapi/site/ui";
   if (key.startsWith("checkout-")) return "/learn/merchant-checkout/";
