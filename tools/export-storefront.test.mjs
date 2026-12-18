@@ -48,9 +48,9 @@ test("exports a standalone site without a parent dependency or demo catalog", as
     const pkg = JSON.parse(
       await readFile(path.join(destination, "package.json"), "utf8"),
     );
-    assert.equal(pkg.devDependencies.wrangler, "4.171.0");
+    assert.equal(pkg.devDependencies.wrangler, "4.176.0");
     assert.equal(pkg.overrides, undefined);
-    assert.equal(pkg.allowScripts["workerd@1.20261201.1"], true);
+    assert.equal(pkg.allowScripts["workerd@1.20261216.1"], true);
     assert.match(pkg.scripts.check, /node --test src\/\*\.test\.js/);
     assert.doesNotMatch(pkg.scripts.check, /reai\/client\/\*\.test\.mjs/);
     assert.match(pkg.scripts.check, /npm run check:rendered/);

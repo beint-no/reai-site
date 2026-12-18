@@ -27,10 +27,10 @@ type FleetPolicy struct {
 // DefaultPolicy returns the current Respiro customer-sites fleet baseline.
 func DefaultPolicy() FleetPolicy {
 	return FleetPolicy{
-		WranglerVersion:     "4.171.0",
-		WorkersTypesVersion: "5.20261203.1",
+		WranglerVersion:     "4.176.0",
+		WorkersTypesVersion: "5.20261217.1",
 		MinCompatDate:       "2026-12-01",
-		ExpectedWorkerd:     "1.20261201.1",
+		ExpectedWorkerd:     "1.20261216.1",
 		MinNodeMajor:        26,
 		DependabotCron:      "0 4 1 1,7 *",
 	}
