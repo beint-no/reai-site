@@ -38,5 +38,6 @@
       "version": ">=12.2.3",
       "onFail": "error"
     }
-  }
+  },
+  "packageManager": "npm@12.2.3"
 }

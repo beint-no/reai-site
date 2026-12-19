@@ -50,6 +50,8 @@ test("exports a standalone site without a parent dependency or demo catalog", as
     );
     assert.equal(pkg.devDependencies.wrangler, "4.176.0");
     assert.deepEqual(pkg.engines, { node: ">=26.15.1", npm: ">=12.2.3" });
+    assert.equal(pkg.packageManager, "npm@12.2.3");
+    assert.equal((await readFile(path.join(destination, ".nvmrc"), "utf8")).trim(), "26.15.1");
     assert.equal(pkg.devEngines.runtime.version, pkg.engines.node);
     assert.equal(pkg.devEngines.packageManager.version, pkg.engines.npm);
     assert.equal(pkg.overrides, undefined);
