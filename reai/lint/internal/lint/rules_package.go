@@ -2,12 +2,56 @@ package lint
 
 import (
 	"fmt"
-	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
 
-var nodeMajorRe = regexp.MustCompile(`(\d+)`)
+func parseVersion(version string) ([3]int, bool) {
+	var result [3]int
+	parts := strings.Split(version, ".")
+	if len(parts) != len(result) {
+		return result, false
+	}
+	for i, part := range parts {
+		value, err := strconv.Atoi(part)
+		if err != nil || value < 0 || strconv.Itoa(value) != part {
+			return result, false
+		}
+		result[i] = value
+	}
+	return result, true
+}
+
+func meetsMinimum(version, minimum string) bool {
+	actual, valid := parseVersion(version)
+	floor, ok := parseVersion(minimum)
+	return valid && ok && slices.Compare(actual[:], floor[:]) >= 0
+}
+
+func engineRule(name string, minimum func(FleetPolicy) string) Rule {
+	id := "pkg/" + name + "-engine"
+	return Rule{
+		ID:          id,
+		Severity:    SeverityError,
+		Description: "package.json engines." + name + " must declare the fleet minimum or newer",
+		RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
+			if repo.Package == nil || repo.Package.ParseErr != nil {
+				return nil
+			}
+			got := repo.Package.Engines[name]
+			want := minimum(hub.Policy)
+			if version, ok := strings.CutPrefix(got, ">="); ok && meetsMinimum(version, want) {
+				return nil
+			}
+			return []Finding{{
+				Rule: id, Severity: SeverityError, Repo: repo.Name, File: repo.Package.RelPath,
+				Message: fmt.Sprintf("engines.%s is %q, expected >=%s or newer", name, got, want),
+				Hint:    fmt.Sprintf("set engines.%s to >=%s and refresh package-lock.json", name, want),
+			}}
+		},
+	}
+}
 
 func packageRules() []Rule {
 	return []Rule{
@@ -94,50 +138,8 @@ func packageRules() []Rule {
 				return nil
 			},
 		},
-		{
-			ID:          "pkg/node-engine",
-			Severity:    SeverityError,
-			Description: "package.json engines.node must declare Node >=26",
-			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
-				if repo.Package == nil || repo.Package.ParseErr != nil {
-					return nil
-				}
-				eng := repo.Package.Engines["node"]
-				if eng == "" {
-					return []Finding{{
-						Rule:     "pkg/node-engine",
-						Severity: SeverityError,
-						Repo:     repo.Name,
-						File:     repo.Package.RelPath,
-						Message:  fmt.Sprintf("missing engines.node (expected >=%d)", hub.Policy.MinNodeMajor),
-						Hint:     fmt.Sprintf(`add "engines": { "node": ">=%d" } to package.json`, hub.Policy.MinNodeMajor),
-					}}
-				}
-				m := nodeMajorRe.FindStringSubmatch(eng)
-				if len(m) < 2 {
-					return []Finding{{
-						Rule:     "pkg/node-engine",
-						Severity: SeverityError,
-						Repo:     repo.Name,
-						File:     repo.Package.RelPath,
-						Message:  fmt.Sprintf("unparseable engines.node %q", eng),
-						Hint:     fmt.Sprintf(`set "engines": { "node": ">=%d" } in package.json`, hub.Policy.MinNodeMajor),
-					}}
-				}
-				major, _ := strconv.Atoi(m[1])
-				if major < hub.Policy.MinNodeMajor {
-					return []Finding{{
-						Rule:     "pkg/node-engine",
-						Severity: SeverityError,
-						Repo:     repo.Name,
-						File:     repo.Package.RelPath,
-						Message:  fmt.Sprintf("engines.node is %q, expected >=%d", eng, hub.Policy.MinNodeMajor),
-						Hint:     fmt.Sprintf(`bump engines.node in package.json to ">=%d"`, hub.Policy.MinNodeMajor),
-					}}
-				}
-				return nil
-			},
-		},
+		engineRule("node", func(p FleetPolicy) string { return p.MinNodeVersion }),
+		engineRule("npm", func(p FleetPolicy) string { return p.MinNpmVersion }),
 		{
 			ID:          "pkg/allow-scripts-workerd",
 			Severity:    SeverityError,

@@ -20,7 +20,8 @@ type FleetPolicy struct {
 	WorkersTypesVersion string
 	MinCompatDate       string
 	ExpectedWorkerd     string
-	MinNodeMajor        int
+	MinNodeVersion      string
+	MinNpmVersion       string
 	DependabotCron      string
 }
 
@@ -29,9 +30,10 @@ func DefaultPolicy() FleetPolicy {
 	return FleetPolicy{
 		WranglerVersion:     "4.176.0",
 		WorkersTypesVersion: "5.20261217.1",
-		MinCompatDate:       "2026-12-01",
+		MinCompatDate:       "2026-12-16",
 		ExpectedWorkerd:     "1.20261216.1",
-		MinNodeMajor:        26,
+		MinNodeVersion:      "26.15.1",
+		MinNpmVersion:       "12.2.3",
 		DependabotCron:      "0 4 1 1,7 *",
 	}
 }

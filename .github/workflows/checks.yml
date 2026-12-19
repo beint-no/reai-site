@@ -20,5 +20,6 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+      - run: npm install --global npm@12.2.3
       - run: npm ci
       - run: npm run check

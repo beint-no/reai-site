@@ -146,6 +146,7 @@ func TestWorkerAndCIRulesCatchViolations(t *testing.T) {
 		"pkg/zero-runtime-deps",
 		"pkg/wrangler-version",
 		"pkg/node-engine",
+		"pkg/npm-engine",
 		"ci/manual-only",
 		"ci/pinned-actions",
 		"ci/pinned-wrangler",
@@ -484,7 +485,7 @@ func TestStaleLicenseAndGHPagesRules(t *testing.T) {
 	write("LICENSE", "MIT License\n")
 	write("public/assets/font-LICENSE.txt", "SIL OFL\n")
 	write("public/.nojekyll", "")
-	write("package.json", `{"name":"demo","private":true,"license":"MIT","engines":{"node":">=26"},"devDependencies":{"wrangler":"4.176.0"}}`)
+	write("package.json", `{"name":"demo","private":true,"license":"MIT","engines":{"node":">=26.15.1","npm":">=12.2.3"},"devDependencies":{"wrangler":"4.176.0"}}`)
 
 	hub, err := DiscoverSingleRepo(dir, DefaultPolicy())
 	if err != nil {
@@ -643,7 +644,7 @@ func TestFleetConventionLintRules(t *testing.T) {
 	}
 	write("AGENTS.md", "# Demo\n")
 	write(".gitignore", "node_modules\n")
-	write("package.json", `{"name":"demo","engines":{"node":">=26"},"scripts":{"check":"echo ok"},"devDependencies":{"wrangler":"4.176.0"}}`)
+	write("package.json", `{"name":"demo","engines":{"node":">=26.15.1","npm":">=12.2.3"},"scripts":{"check":"echo ok"},"devDependencies":{"wrangler":"4.176.0"}}`)
 	write("public/a.avif", "identical-image-payload-bytes")
 	write("public/b.avif", "identical-image-payload-bytes")
 
@@ -967,11 +968,11 @@ func TestV23BuildTimeLintRules(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write("package.json", `{"name":"test-v23","private":true,"type":"module","engines":{"node":">=26"},"scripts":{"lint":"node tools/lint.mjs","check":"npm run lint"},"devDependencies":{"wrangler":"4.176.0"}}`)
+	write("package.json", `{"name":"test-v23","private":true,"type":"module","engines":{"node":">=26.15.1","npm":">=12.2.3"},"scripts":{"lint":"node tools/lint.mjs","check":"npm run lint"},"devDependencies":{"wrangler":"4.176.0"}}`)
 	write("tools/lint.mjs", "// runner\n")
 	write("AGENTS.md", "# Test\n")
 	write(".gitignore", "node_modules/\n.dev.vars\n.wrangler/\n")
-	write("wrangler.jsonc", `{"$schema":"https://unpkg.com/wrangler/config-schema.json","name":"test-v23","main":"src/worker.js","compatibility_date":"2026-12-01","observability":{"enabled":true},"routes":[{"pattern":"example.no","custom_domain":true}],"assets":{"directory":"./public","binding":"ASSETS","run_worker_first":true}}`)
+	write("wrangler.jsonc", `{"$schema":"https://unpkg.com/wrangler/config-schema.json","name":"test-v23","main":"src/worker.js","compatibility_date":"2026-12-16","observability":{"enabled":true},"routes":[{"pattern":"example.no","custom_domain":true}],"assets":{"directory":"./public","binding":"ASSETS","run_worker_first":true}}`)
 	write(".github/workflows/deploy.yml", "name: Build storefront\non:\n  workflow_dispatch:\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo /online-store/deployment/request\n")
 	write("src/worker.js", `import { missing } from "./does-not-exist.js";
 export default {
@@ -1098,7 +1099,7 @@ func TestV29SiteCodeIsolation(t *testing.T) {
 	}
 	// Vendor SDK security module containing Strict-Transport-Security, CSP, etc.,
 	// while site worker only imports escapeHtml and omits HSTS/CSP/noindex.
-	write("wrangler.jsonc", `{"name":"site-iso","main":"src/worker.js","compatibility_date":"2026-12-01","workers_dev":true}`)
+	write("wrangler.jsonc", `{"name":"site-iso","main":"src/worker.js","compatibility_date":"2026-12-16","workers_dev":true}`)
 	write("reai/sdk/index.mjs", `export { applySecurityHeaders } from "./worker/security.mjs"; export function escapeHtml(s) { return s; }`)
 	write("reai/sdk/worker/security.mjs", `export function applySecurityHeaders(h) { h.set("Strict-Transport-Security","max-age=1"); h.set("Content-Security-Policy","default-src 'self'"); h.set("X-Content-Type-Options","nosniff"); h.set("Referrer-Policy","no-referrer"); h.set("Permissions-Policy","camera=()"); h.set("X-Robots-Tag","noindex"); }`)
 	write("src/worker.js", `import { escapeHtml } from "../reai/sdk/index.mjs";
@@ -1136,7 +1137,7 @@ func TestV211NativeAssetsAndBuildTimeRules(t *testing.T) {
 		"$schema": "https://unpkg.com/wrangler/config-schema.json",
 		"name": "bad-assets",
 		"main": "src/worker.js",
-		"compatibility_date": "2026-12-01",
+		"compatibility_date": "2026-12-16",
 		"observability": { "enabled": true },
 		"routes": [
 			{ "pattern": "example.no", "custom_domain": true },
@@ -1195,7 +1196,7 @@ export default { async fetch() { return new Response("ok", { headers: { "Content
 		"$schema": "https://unpkg.com/wrangler/config-schema.json",
 		"name": "good-assets",
 		"main": "src/worker.js",
-		"compatibility_date": "2026-12-01",
+		"compatibility_date": "2026-12-16",
 		"observability": { "enabled": true },
 		"assets": {
 			"directory": "./public",
@@ -1319,7 +1320,7 @@ func TestV212BuildTimeAndSecurityRules(t *testing.T) {
 		"$schema": "https://unpkg.com/wrangler/config-schema.json",
 		"name": "v212-bad",
 		"main": "src/worker.js",
-		"compatibility_date": "2026-12-01",
+		"compatibility_date": "2026-12-16",
 		"observability": { "enabled": true },
 		"assets": { "directory": "./public", "binding": "ASSETS" }
 	}`)
@@ -1369,7 +1370,7 @@ func TestV213D1AndSecretSafetyRules(t *testing.T) {
 		"$schema": "https://unpkg.com/wrangler/config-schema.json",
 		"name": "v213-bad",
 		"main": "src/worker.js",
-		"compatibility_date": "2026-12-01",
+		"compatibility_date": "2026-12-16",
 		"observability": { "enabled": true },
 		"d1_databases": [
 			{ "binding": "DB", "database_name": "app-db", "database_id": "replace-me", "migrations_dir": "migrations" }
@@ -1431,7 +1432,7 @@ func TestV213D1AndSecretSafetyRules(t *testing.T) {
 		"$schema": "https://unpkg.com/wrangler/config-schema.json",
 		"name": "v213-good",
 		"main": "src/worker.js",
-		"compatibility_date": "2026-12-01",
+		"compatibility_date": "2026-12-16",
 		"observability": { "enabled": true },
 		"d1_databases": [
 			{ "binding": "DB", "database_name": "app-db", "database_id": "9fa1e451-20b1-4b77-9f99-b419c215543d", "migrations_dir": "migrations" }
@@ -1478,7 +1479,7 @@ func TestV214EvergreenBuildTimeRules(t *testing.T) {
 		"$schema": "https://unpkg.com/wrangler/config-schema.json",
 		"name": "v214-bad",
 		"main": "src/worker.js",
-		"compatibility_date": "2026-12-01",
+		"compatibility_date": "2026-12-16",
 		"observability": { "enabled": true },
 		"triggers": { "crons": ["bad cron"] }
 	}`)
@@ -1537,7 +1538,7 @@ func TestV214EvergreenBuildTimeRules(t *testing.T) {
 		"$schema": "https://unpkg.com/wrangler/config-schema.json",
 		"name": "v214-good",
 		"main": "src/worker.js",
-		"compatibility_date": "2026-12-01",
+		"compatibility_date": "2026-12-16",
 		"observability": { "enabled": true },
 		"triggers": { "crons": ["0 6 * * *"] }
 	}`)
@@ -1582,7 +1583,7 @@ func TestV215EvergreenSafetyAndA11yRules(t *testing.T) {
 		"$schema": "https://unpkg.com/wrangler/config-schema.json",
 		"name": "v215-bad",
 		"main": "src/worker.js",
-		"compatibility_date": "2026-12-01",
+		"compatibility_date": "2026-12-16",
 		"observability": { "enabled": true }
 	}`)
 	write("src/worker.js", `export default {
@@ -1633,7 +1634,7 @@ func TestV215EvergreenSafetyAndA11yRules(t *testing.T) {
 		"$schema": "https://unpkg.com/wrangler/config-schema.json",
 		"name": "v215-good",
 		"main": "src/worker.js",
-		"compatibility_date": "2026-12-01",
+		"compatibility_date": "2026-12-16",
 		"observability": { "enabled": true }
 	}`)
 	writeClean("src/worker.js", `export default {
@@ -1679,7 +1680,7 @@ func TestV217BindingPreservationAndReferrerOriginConflict(t *testing.T) {
 		"$schema": "https://unpkg.com/wrangler/config-schema.json",
 		"name": "v217-bad",
 		"main": "src/worker.js",
-		"compatibility_date": "2026-12-01",
+		"compatibility_date": "2026-12-16",
 		"observability": { "enabled": true },
 		"triggers": { "crons": ["0 6 * * *"] },
 		"send_email": [{ "name": "EMAIL", "destination_address": "store@example.no" }]
@@ -1730,7 +1731,7 @@ func TestV217BindingPreservationAndReferrerOriginConflict(t *testing.T) {
 		"$schema": "https://unpkg.com/wrangler/config-schema.json",
 		"name": "v217-good",
 		"main": "src/worker.js",
-		"compatibility_date": "2026-12-01",
+		"compatibility_date": "2026-12-16",
 		"observability": { "enabled": true },
 		"triggers": { "crons": ["0 6 * * *"] },
 		"send_email": [{ "name": "EMAIL", "destination_address": "store@example.no" }]
@@ -1760,6 +1761,17 @@ func TestV217BindingPreservationAndReferrerOriginConflict(t *testing.T) {
 		switch f.Rule {
 		case "wrangler/build-production-preserves-bindings", "worker/no-referrer-origin-conflict":
 			t.Errorf("unexpected finding on clean repo: %+v", f)
+		}
+	}
+}
+
+func TestToolchainMinimum(t *testing.T) {
+	for version, want := range map[string]bool{
+		"26": false, "26.15.0": false, "26.15.1": true, "26.15.2": true,
+		"26.9.10": false, "27.0.0": true, "27.0.0-alpha.0": false,
+	} {
+		if meetsMinimum(version, "26.15.1") != want {
+			t.Errorf("unexpected result for %q with minimum 26.15.1", version)
 		}
 	}
 }
