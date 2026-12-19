@@ -1,5 +1,7 @@
 # Quickstart
 
+Use Node.js 26.15.1+ and npm 12.2.3+. If needed, run `npm install --global npm@12.2.3` before `npm ci`.
+
 ## Explore offline
 
 ```sh

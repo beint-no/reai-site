@@ -3,7 +3,6 @@ package lint
 import (
 	"fmt"
 	"regexp"
-	"strconv"
 	"strings"
 )
 
@@ -11,7 +10,7 @@ var (
 	actionUsesRe     = regexp.MustCompile(`(?m)^\s*-?\s*uses:\s*([^\s#]+)`)
 	hexSHARe         = regexp.MustCompile(`^[0-9a-f]{40}$`)
 	wranglerAtRe     = regexp.MustCompile(`wrangler@([^\s'"` + "`" + `]+)`)
-	nodeVersionRe    = regexp.MustCompile(`(?m)^\s*node-version:\s*["']?(\d+)`)
+	nodeVersionRe    = regexp.MustCompile(`(?m)^\s*node-version:\s*["']?([0-9.]+)`)
 	onInlineEventsRe = regexp.MustCompile(`(?m)^on:\s*\[([^\]]+)\]`)
 	onSingleEventRe  = regexp.MustCompile(`(?m)^on:\s*([a-zA-Z0-9_-]+)\s*$`)
 )
@@ -160,20 +159,19 @@ func ciRules() []Rule {
 		{
 			ID:          "ci/node-version",
 			Severity:    SeverityError,
-			Description: "Workflow node-version must be >= fleet Node major version",
+			Description: "Workflow node-version must meet the fleet Node minimum",
 			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
 				var out []Finding
 				for _, wf := range repo.Workflows {
 					for _, m := range nodeVersionRe.FindAllStringSubmatch(wf.Content, -1) {
-						major, _ := strconv.Atoi(m[1])
-						if major < hub.Policy.MinNodeMajor {
+						if !meetsMinimum(m[1], hub.Policy.MinNodeVersion) {
 							out = append(out, Finding{
 								Rule:     "ci/node-version",
 								Severity: SeverityError,
 								Repo:     repo.Name,
 								File:     wf.RelPath,
-								Message:  fmt.Sprintf("workflow uses node-version %d, expected >=%d", major, hub.Policy.MinNodeMajor),
-								Hint:     fmt.Sprintf("set `node-version: \"%d\"` in actions/setup-node to match package.json engines.node", hub.Policy.MinNodeMajor),
+								Message:  fmt.Sprintf("workflow uses node-version %s, expected >=%s", m[1], hub.Policy.MinNodeVersion),
+								Hint:     fmt.Sprintf("set `node-version: \"%s\"` in actions/setup-node to match package.json engines.node", hub.Policy.MinNodeVersion),
 							})
 						}
 					}

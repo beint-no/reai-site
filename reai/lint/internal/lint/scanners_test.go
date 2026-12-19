@@ -699,7 +699,7 @@ func TestV216EvergreenRules(t *testing.T) {
 	mustWrite("wrangler.jsonc", `{
   "name": "test-site",
   "main": "src/worker.js",
-  "compatibility_date": "2026-12-01",
+  "compatibility_date": "2026-12-16",
   "routes": [{ "pattern": "example.no", "custom_domain": true }, { "pattern": "www.example.no", "custom_domain": true }],
   "assets": { "directory": "./public", "binding": "ASSETS" },
   "observability": { "enabled": true }

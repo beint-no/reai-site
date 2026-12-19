@@ -423,7 +423,7 @@ export class ReaiSiteClient {
    * Requires — Consent for one alert, an unavailable published variant and a configured back-in-stock flow.
    * Effects — Registers one stock notification without granting newsletter consent.
    * Retry — Identical waiting requests are deduplicated. Reconfirm consent after expiry.
-   * Requires explicit consent for one notification. Only currently unavailable published variants qualify. Does not grant newsletter consent. Repeated waiting requests are idempotent. Requests expire after 180 days. Requires the configured back-in-stock flow.
+   * Requires explicit consent for one notification. Only currently unavailable published variants qualify. Does not grant newsletter consent. Repeated waiting requests are idempotent. Requests expire after 180 days. Requires the configured back-in-stock flow. With allowWhilePaused, accept requests while paused and only send after activation.
    * @param {SiteSchemas["SiteStockSubscriptionReq"]} body
    * @returns {Promise<SiteApiResponse<SiteSchemas["SiteStockSubscriptionRes"]>>}
    */
@@ -443,7 +443,7 @@ export class ReaiSiteClient {
    * Requires — Published variants and quantities. Leave price calculation to ReAI.
    * Effects — Returns current prices and validates stock without creating a checkout or reserving inventory.
    * Retry — Repeat to refresh prices and availability.
-   * Read-only. Uses checkout pricing and validates the complete requested stock demand. Discounts require an explicit checkout code; no promotion is selected automatically. Returns product totals before shipping. Creates no checkout, customer, order, payment, reservation or tracking event. Works with read-only preview credentials. Never accepts browser prices or discount amounts.
+   * Read-only. Uses checkout pricing and validates the complete requested stock demand. Discounts require an explicit checkout code; no promotion is selected automatically. Returns product totals before shipping. The requiresShipping flag is true for a line that needs physical delivery and for a cart containing any such line. Creates no checkout, customer, order, payment, reservation or tracking event. Works with read-only preview credentials. Never accepts browser prices or discount amounts.
    * @param {SiteSchemas["SiteCartQuoteReq"]} body
    * @param {DeliveryContext} [context]
    * @returns {Promise<SiteApiResponse<SiteSchemas["SiteCartQuoteDto"]>>}
@@ -502,7 +502,7 @@ export class ReaiSiteClient {
    * Requires — Published variants and quantities. Leave price calculation to ReAI.
    * Effects — Returns current prices and validates stock without creating a checkout or reserving inventory.
    * Retry — Repeat to refresh prices and availability.
-   * Read-only. Uses checkout pricing and validates the complete requested stock demand. Discounts require an explicit checkout code; no promotion is selected automatically. Returns product totals before shipping. Creates no checkout, customer, order, payment, reservation or tracking event. Works with read-only preview credentials. Never accepts browser prices or discount amounts.
+   * Read-only. Uses checkout pricing and validates the complete requested stock demand. Discounts require an explicit checkout code; no promotion is selected automatically. Returns product totals before shipping. The requiresShipping flag is true for a line that needs physical delivery and for a cart containing any such line. Creates no checkout, customer, order, payment, reservation or tracking event. Works with read-only preview credentials. Never accepts browser prices or discount amounts.
    * @param {SiteSchemas["SiteCartQuoteReq"]} body
    * @param {DeliveryContext} [context]
    * @returns {Promise<SiteApiResponse<SiteSchemas["SiteCartQuoteDto"]>>}
@@ -704,7 +704,7 @@ export class ReaiSiteClient {
   /**
    * List the signed-in customer's orders
    * GET /site/v1/customer/orders
-   * Returns the customer's non-draft orders with returnable quantities, published variant handles for exchanges, outbound tracking, and submitted returns with live lifecycle status, refund/store-credit outcomes, and replacement order tracking.
+   * Returns up to 50 non-draft orders matched by active customer profile or purchase email, newest first. Pass nextOffset as offset until absent. Further pages require a verified email link. Includes orders with returnable quantities, published variant handles for exchanges, outbound tracking, and submitted returns with live lifecycle status, refund/store-credit outcomes, and replacement order tracking.
    * @param {string} sessionToken
    * @returns {Promise<SiteApiResponse<SiteSchemas["SiteCustomerOrdersRes"]>>}
    */

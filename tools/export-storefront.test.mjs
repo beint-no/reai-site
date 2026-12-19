@@ -49,6 +49,9 @@ test("exports a standalone site without a parent dependency or demo catalog", as
       await readFile(path.join(destination, "package.json"), "utf8"),
     );
     assert.equal(pkg.devDependencies.wrangler, "4.176.0");
+    assert.deepEqual(pkg.engines, { node: ">=26.15.1", npm: ">=12.2.3" });
+    assert.equal(pkg.devEngines.runtime.version, pkg.engines.node);
+    assert.equal(pkg.devEngines.packageManager.version, pkg.engines.npm);
     assert.equal(pkg.overrides, undefined);
     assert.equal(pkg.allowScripts["workerd@1.20261216.1"], true);
     assert.match(pkg.scripts.check, /node --test src\/\*\.test\.js/);
@@ -59,7 +62,7 @@ test("exports a standalone site without a parent dependency or demo catalog", as
     const wrangler = JSON.parse(
       await readFile(path.join(destination, "wrangler.jsonc"), "utf8"),
     );
-    assert.equal(wrangler.compatibility_date, "2026-12-01");
+    assert.equal(wrangler.compatibility_date, "2026-12-16");
     assert.deepEqual(wrangler.observability, {
       enabled: true,
       traces: { enabled: true, head_sampling_rate: 0.1 },
