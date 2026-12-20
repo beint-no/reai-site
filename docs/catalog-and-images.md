@@ -5,7 +5,7 @@ See the [Site delivery AgentsAPI](https://app.reai.no/agentsapi/site/ui) for exa
 ## Coherent storefront snapshot vs. live availability
 
 - Fetch `GET /site/v1/commerce/storefront` for a coherent, cacheable projection of published products and collection membership (revalidated via `ETag` and `catalogVersion`).
-- Read live stock separately via uncached `GET /site/v1/commerce/availability` (batch up to 100 `variantId`s). A cached catalog never guarantees stock; checkout revalidates inventory atomically.
+- Read live stock separately via uncached `GET /site/v1/commerce/availability`. Deduplicate variant UUIDs before splitting them into batches of 1–100. Repeat the `variantId` query parameter once per distinct UUID. A duplicate ID causes HTTP 400 for the whole batch. Checkout revalidates inventory atomically.
 - Delivered prices are **gross (VAT-inclusive)** for the requested market—never add VAT again on the storefront.
 - Product `handle` values are public URL slugs; variant UUIDs identify checkout selections. Never send internal numeric IDs to checkout.
 
