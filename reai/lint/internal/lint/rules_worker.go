@@ -37,6 +37,7 @@ var (
 	dataUriIconLinkRe     = regexp.MustCompile(`(?i)<link\b[^>]*(?:\brel\s*=\s*["'][^"']*\bicon\b[^"']*["'][^>]*\bhref\s*=\s*["']data:|\bhref\s*=\s*["']data:[^"']*["'][^>]*\brel\s*=\s*["'][^"']*\bicon\b)`)
 	cspImgSrcDirectiveRe  = regexp.MustCompile(`(?i)\bimg-src\s+([^;"` + "`" + `\n]+)`)
 	noReferrerPolicyRe    = regexp.MustCompile(`(?i)(?:["']referrer-policy["']\s*[,:]|\breferrerPolicy\s*:)\s*["']no-referrer["']`)
+	turnstileVerifyRe     = regexp.MustCompile(`\b(?:verifyturnstiletoken|humancheckfailed)\s*\(|/turnstile/v0/siteverify\b`)
 	originHeaderCheckRe   = regexp.MustCompile(`(?i)\.headers\.get\s*\(\s*["']origin["']\s*\)`)
 	htmlPostFormRe        = regexp.MustCompile(`(?i)<form\b[^>]*\bmethod\s*=\s*["']?post\b`)
 )
@@ -576,21 +577,21 @@ func workerRules() []Rule {
 				if len(repo.WorkerSources) == 0 || repo.SiteWorkerCode() == "" {
 					return nil
 				}
-				checkCode := func(code, lower string) bool {
-					hasEmailForm := strings.Contains(lower, "/newsletter") || strings.Contains(lower, "/stock/subscribe") || strings.Contains(lower, "subscribenewsletter")
+				checkCode := func(lower string) bool {
+					hasEmailForm := strings.Contains(lower, "/newsletter") || strings.Contains(lower, "/stock/subscribe") || strings.Contains(lower, "subscribenewsletter") || strings.Contains(lower, "subscribestock(")
 					if !hasEmailForm {
 						return true
 					}
-					return strings.Contains(lower, "siteverify") || strings.Contains(lower, "humancheckfailed") || strings.Contains(lower, "turnstile") || strings.Contains(lower, "verifyturnstiletoken")
+					return turnstileVerifyRe.MatchString(lower)
 				}
 				active := activeMainWranglers(repo)
 				if len(active) == 0 {
-					if !checkCode(repo.SiteWorkerCode(), repo.SiteWorkerCodeLower()) {
+					if !checkCode(repo.SiteWorkerCodeLower()) {
 						return []Finding{{
 							Rule:     "worker/email-form-turnstile",
 							Severity: SeverityWarn,
 							Repo:     repo.Name,
-							Message:  "handles newsletter/email signup without server-side Cloudflare Turnstile verification (see customer-sites/AGENTS.md)",
+							Message:  "could not find server-side Cloudflare Turnstile verification for email signup",
 							Hint:     "verify Turnstile server-side via siteverify (use verifyTurnstileToken from reai/sdk/worker/turnstile.mjs) and fail closed",
 						}}
 					}
@@ -599,13 +600,13 @@ func workerRules() []Rule {
 				var out []Finding
 				for _, w := range active {
 					lower := repo.ActiveSiteWorkerCodeLower(w)
-					if !checkCode(lower, lower) {
+					if !checkCode(lower) {
 						out = append(out, Finding{
 							Rule:     "worker/email-form-turnstile",
 							Severity: SeverityWarn,
 							Repo:     repo.Name,
 							File:     w.Main,
-							Message:  "handles newsletter/email signup without server-side Cloudflare Turnstile verification (see customer-sites/AGENTS.md)",
+							Message:  "could not find server-side Cloudflare Turnstile verification for email signup",
 							Hint:     "verify Turnstile server-side via siteverify (use verifyTurnstileToken from reai/sdk/worker/turnstile.mjs) and fail closed",
 						})
 					}

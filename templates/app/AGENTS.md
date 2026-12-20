@@ -12,7 +12,9 @@ Standalone Cloudflare Worker app seeded from `beint-no/reai-site` (`app`) with R
 
 - Keep `REAI_API_TOKEN` strictly in Worker secrets; never send it to the browser or commit it.
 - Never cache `/api/*` responses in `caches.default`; always return `Cache-Control: no-store`.
-- Gate every `/api/app/*` route behind Worker-side authentication, and verify inbound ReAI webhooks via `verifyWebhookHmac`.
+- Gate every `/api/app/*` route behind Worker-side authentication.
+- ReAI sends no outbound webhooks. For hosted and merchant checkouts, call `site.checkoutSessionStatus(id)` on the server to confirm the outcome. A return redirect never proves payment.
+- `POST /api/webhooks/reai` is an HMAC verification example for a sender you control. Keep signature verification if you adapt it.
 - Grant only the minimum Public API scopes required in ReAI Settings (`https://app.reai.no/agentsapi/public/ui`).
 
 Guide: https://github.com/beint-no/reai-site
