@@ -260,7 +260,7 @@ export class ReaiSiteClient {
   }
 
   /**
-   * Get coarse availability for up to 100 published variants
+   * Get live availability for up to 100 published variants
    * GET /site/v1/commerce/availability
    * @param {string[]} variantIds
    * @param {DeliveryContext} context
@@ -273,7 +273,7 @@ export class ReaiSiteClient {
   }
 
   /**
-   * Get coarse availability for a published variant
+   * Get live availability for a published variant
    * GET /site/v1/commerce/availability/{variantId}
    * @param {string} variantId
    * @param {DeliveryContext} context
@@ -374,7 +374,7 @@ export class ReaiSiteClient {
    * Effects — Creates a checkout snapshot without reserving stock or charging the shopper.
    * Retry — Reuse the same key and unchanged request after a timeout. Use a new key for a changed cart.
    * 409 INSUFFICIENT_STOCK → Review stockIssues and adjust the cart before creating a new checkout.
-   * Call this from a trusted backend or Worker with a Site credential and Idempotency-Key. The request supplies the frozen checkout lines and optional returnUrl and delivery countryCode within the selected market. Keep the Site credential server-side; never send it to the browser. Open the returned checkoutUrl in the shopper's browser to complete contact, shipping, and payment. Submit bundle variant IDs and bundle counts without expanding components. Stock validation combines shared components across the whole cart and returns 409 INSUFFICIENT_STOCK with stockIssues when it cannot fit. Creating a session does not reserve stock; the components are atomically reserved when payment starts.
+   * Call this from a trusted backend or Worker with a Site credential and Idempotency-Key. The request supplies the frozen checkout lines and optional returnUrl and delivery countryCode within the selected market. Keep the Site credential server-side; never send it to the browser. Open the returned checkoutUrl in the shopper's browser to complete contact, shipping, and payment. Submit bundle variant IDs and bundle counts without expanding components. Stock validation combines shared components across the whole cart and returns 409 INSUFFICIENT_STOCK with stockIssues when it cannot fit. Checkouts containing limited services expire after 30 minutes. Creating a session reserves nothing. Physical stock and limited services are reserved together when payment starts.
    * @param {SiteSchemas["SiteCheckoutSessionReq"]} body
    * @param {DeliveryContext} context
    * @param {string} idempotencyKey
@@ -443,7 +443,7 @@ export class ReaiSiteClient {
    * Requires — Published variants and quantities. Leave price calculation to ReAI.
    * Effects — Returns current prices and validates stock without creating a checkout or reserving inventory.
    * Retry — Repeat to refresh prices and availability.
-   * Read-only. Uses checkout pricing and validates the complete requested stock demand. Discounts require an explicit checkout code; no promotion is selected automatically. Returns product totals before shipping. The requiresShipping flag is true for a line that needs physical delivery and for a cart containing any such line. Creates no checkout, customer, order, payment, reservation or tracking event. Works with read-only preview credentials. Never accepts browser prices or discount amounts.
+   * Read-only. Uses checkout pricing and validates physical stock and limited service quantities across the cart. Discounts require an explicit checkout code; no promotion is selected automatically. Returns product totals before shipping. The requiresShipping flag is true for a line that needs physical delivery and for a cart containing any such line. Creates no checkout, customer, order, payment, reservation or tracking event. Works with read-only preview credentials. Never accepts browser prices or discount amounts.
    * @param {SiteSchemas["SiteCartQuoteReq"]} body
    * @param {DeliveryContext} [context]
    * @returns {Promise<SiteApiResponse<SiteSchemas["SiteCartQuoteDto"]>>}
@@ -502,7 +502,7 @@ export class ReaiSiteClient {
    * Requires — Published variants and quantities. Leave price calculation to ReAI.
    * Effects — Returns current prices and validates stock without creating a checkout or reserving inventory.
    * Retry — Repeat to refresh prices and availability.
-   * Read-only. Uses checkout pricing and validates the complete requested stock demand. Discounts require an explicit checkout code; no promotion is selected automatically. Returns product totals before shipping. The requiresShipping flag is true for a line that needs physical delivery and for a cart containing any such line. Creates no checkout, customer, order, payment, reservation or tracking event. Works with read-only preview credentials. Never accepts browser prices or discount amounts.
+   * Read-only. Uses checkout pricing and validates physical stock and limited service quantities across the cart. Discounts require an explicit checkout code; no promotion is selected automatically. Returns product totals before shipping. The requiresShipping flag is true for a line that needs physical delivery and for a cart containing any such line. Creates no checkout, customer, order, payment, reservation or tracking event. Works with read-only preview credentials. Never accepts browser prices or discount amounts.
    * @param {SiteSchemas["SiteCartQuoteReq"]} body
    * @param {DeliveryContext} [context]
    * @returns {Promise<SiteApiResponse<SiteSchemas["SiteCartQuoteDto"]>>}

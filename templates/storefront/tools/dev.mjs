@@ -271,6 +271,7 @@ export function startMockSiteApiServer() {
               return {
                 variantId: found.variant.id,
                 productTitle: found.product.title,
+                subscriptionIntervalMonths: item.subscriptionIntervalMonths,
                 quantity,
                 unitPrice: found.variant.price,
                 subtotal: lineTotal,

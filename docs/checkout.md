@@ -20,7 +20,7 @@ const lines = [
 ];
 ```
 
-Use only the offered interval. ReAI validates it against this site's publication. Omitting it buys once when permitted. A subscription-only product always renews. Use one choice per variant and one renewal interval per cart. Physical merchandise can ship with the initial order. Only the recurring lines renew.
+Use only the offered interval. ReAI validates it against this site's publication. Omitting it buys once when permitted. A subscription-only product requires its interval. A stale one-time cart cannot turn into a subscription. Use one choice per variant and one renewal interval per cart. Physical merchandise can ship with the initial order. Only the recurring lines renew.
 
 Show `renewalGross` and `subscriptionIntervalMonths` separately from today's total. Percentage discounts on recurring lines carry over. Fixed amounts apply once. ReAI collects card consent before payment, including for merchant-domain checkout. After payment check `subscriptionCreated` on the status response. If false, check again before confirming enrolment. Avoid retrying the purchase. For access to paid content, verify the customer's current entitlement separately.
 

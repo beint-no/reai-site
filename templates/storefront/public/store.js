@@ -507,6 +507,7 @@ function renderCart() {
       ),
     );
   let total = 0;
+  let canCheckout = true;
   for (const item of cart) {
     const found = variants.get(item.variantId),
       row = document.createElement("div");
@@ -582,6 +583,7 @@ function renderCart() {
     row.append(name, detail, quantity, remove);
     const issue = stockIssues.get(item.variantId);
     const changed = found && (found.subscriptionIntervalMonths !== months || (months && !quote));
+    if (!found || found.outOfStock || issue || changed) canCheckout = false;
     if (found?.outOfStock || issue || changed) {
       const warning = document.createElement("p");
       warning.className = "cart-stock-error";
@@ -598,16 +600,7 @@ function renderCart() {
   const finalTotal = Number.isFinite(authoritativeTotal)
     ? authoritativeTotal
     : total;
-  checkoutButton.disabled =
-    starting ||
-    cart.some(
-      (i) =>
-        !variants.has(i.variantId) ||
-        variants.get(i.variantId).outOfStock ||
-        (i.subscriptionIntervalMonths && !quote) ||
-        variants.get(i.variantId).subscriptionIntervalMonths !== i.subscriptionIntervalMonths ||
-        stockIssues.has(i.variantId),
-    );
+  checkoutButton.disabled = starting || !canCheckout;
   cartTotal.textContent = `${text.total}: ${money(finalTotal, formatContext)}`;
   restoreCartFocus(cartRoot, focus);
 }
@@ -634,8 +627,12 @@ async function loadCart() {
       });
       if (quoteResponse.ok) {
         quote = await quoteResponse.json();
+        stockIssues.clear();
         renderCart();
         return;
+      }
+      if (quoteResponse.status >= 500 && cart.some((item) => item.subscriptionIntervalMonths)) {
+        throw new Error("Subscription quote unavailable");
       }
       if (quoteResponse.status === 409) {
         const details = await quoteResponse.json().catch(() => ({}));
