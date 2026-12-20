@@ -119,22 +119,32 @@ function picture(
   return `<img class="${className}" src="${escapeHtml(src)}"${dimensions}${responsive} alt="${escapeHtml(first.alt || product.title)}" ${loading}>`;
 }
 
+function purchaseOptions(product, t) {
+  const months = product.subscriptionIntervalMonths;
+  if (!Number.isInteger(months) || months < 1 || months > 12) return "";
+  return `<label for="purchase">${t.purchase}</label>
+    <select id="purchase" name="subscriptionIntervalMonths">
+      ${product.oneTimePurchaseAllowed ? `<option value="">${t.once}</option>` : ""}
+      <option value="${months}">${t.recurring(months)}</option>
+    </select>`;
+}
+
 function card(product, store) {
   const href = `/products/${encodeURIComponent(product.handle)}`;
   const t = ui(store.locale);
   const variants = product.variants || [];
   const action =
-    variants.length === 1
+    variants.length === 1 && !product.subscriptionIntervalMonths
       ? `<form data-add-to-cart>
         <input type="hidden" name="variantId" value="${escapeHtml(variants[0].id)}">
         <input type="hidden" name="quantity" value="1">
         <button class="button" type="submit"${variants[0].outOfStock ? " disabled" : ""}>${variants[0].outOfStock ? t.outOfStock : t.addToCart}</button>
         <p data-add-message role="status"></p>
       </form>`
-      : variants.length > 1
+      : variants.length > 0
         ? variants.every((variant) => variant.outOfStock)
           ? `<button class="button" type="button" disabled>${t.outOfStock}</button>`
-          : `<a class="button" href="${href}">${t.chooseVariant}</a>`
+          : `<a class="button" href="${href}">${product.subscriptionIntervalMonths ? t.choosePurchase : t.chooseVariant}</a>`
         : "";
   const cheapest = variants.reduce(
     (a, b) => (Number(a.price) <= Number(b.price) ? a : b),
@@ -629,6 +639,7 @@ function productPage(site, store, product, requestedVariant) {
         ${
           options
             ? `<form data-add-to-cart><label for="variant">${t.options}</label><select id="variant" name="variantId" required${soldOut ? " disabled" : ""}>${options}</select>
+          ${purchaseOptions(product, t)}
           <label for="quantity">${t.quantity}</label><input id="quantity" name="quantity" type="number" min="1" max="20" value="1" required>
           <button class="button" type="submit"${soldOut ? " disabled" : ""}>${soldOut ? t.outOfStock : t.addToCart}</button><p data-add-message role="status"></p></form>`
             : ""

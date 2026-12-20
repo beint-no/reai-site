@@ -16,6 +16,9 @@ const text = nb
       outOfStock: "Utsolgt",
       stockLimit: (n) => `Bare ${n} kan kjøpes. Reduser antallet.`,
       added: "Lagt i handlekurven.",
+      renewalChanged: "Kontroller kjøpsmåten. Fjern varen og legg den i handlekurven på nytt.",
+      differentInterval: "Abonnementer med ulike betalingsintervaller må kjøpes hver for seg.",
+      changePurchase: "Fjern varen fra handlekurven før du velger en annen kjøpsmåte.",
       saveError: "Nettleseren kunne ikke lagre handlekurven.",
       empty: "Handlekurven er tom.",
       unavailable: "Utilgjengelig produkt",
@@ -38,6 +41,9 @@ const text = nb
       outOfStock: "Out of stock",
       stockLimit: (n) => `Only ${n} can be purchased. Reduce the quantity.`,
       added: "Added to cart.",
+      renewalChanged: "Check the purchase option. Remove this item and add it again.",
+      differentInterval: "Buy subscriptions with different billing intervals separately.",
+      changePurchase: "Remove this item from the cart before changing how you buy it.",
       saveError: "Your browser could not save the cart.",
       empty: "Your cart is empty.",
       unavailable: "Unavailable product",
@@ -224,10 +230,14 @@ function readCart() {
           UUID.test(item?.variantId) &&
           Number.isInteger(item.quantity) &&
           item.quantity > 0 &&
-          item.quantity <= 20
+          item.quantity <= 20 &&
+          (item.subscriptionIntervalMonths == null ||
+            (Number.isInteger(item.subscriptionIntervalMonths) &&
+              item.subscriptionIntervalMonths >= 1 && item.subscriptionIntervalMonths <= 12))
         )
           rows.set(item.variantId, {
             variantId: item.variantId,
+            subscriptionIntervalMonths: item.subscriptionIntervalMonths ?? undefined,
             quantity: Math.min(
               20,
               (rows.get(item.variantId)?.quantity || 0) + item.quantity,
@@ -320,10 +330,22 @@ document.querySelectorAll("[data-add-to-cart]").forEach((form) =>
       return;
     const cart = readCart(),
       existing = cart.find((item) => item.variantId === variantId);
+    const message = form.querySelector("[data-add-message]");
+    const interval = form.elements.subscriptionIntervalMonths?.value;
+    const subscriptionIntervalMonths = interval ? Number(interval) : undefined;
+    if (existing && existing.subscriptionIntervalMonths !== subscriptionIntervalMonths) {
+      message.textContent = text.changePurchase;
+      return;
+    }
+    if (subscriptionIntervalMonths && cart.some((item) =>
+      item.subscriptionIntervalMonths && item.subscriptionIntervalMonths !== subscriptionIntervalMonths
+    )) {
+      message.textContent = text.differentInterval;
+      return;
+    }
     if (existing)
       existing.quantity = Math.min(existing.quantity + quantity, 20);
-    else cart.push({ variantId, quantity });
-    const message = form.querySelector("[data-add-message]");
+    else cart.push({ variantId, quantity, subscriptionIntervalMonths });
     try {
       saveCart(cart);
       trackEvent("add_to_cart", { variantId, quantity });
@@ -402,6 +424,7 @@ function buildVariantLookup() {
         handle: meta?.handle || null,
         options: meta?.options || [],
         lineTotal: Number(line.total),
+        subscriptionIntervalMonths: line.subscriptionIntervalMonths ?? undefined,
         outOfStock: false,
       });
     }
@@ -421,6 +444,7 @@ function buildVariantLookup() {
             handle: p.handle,
             options: v.options || [],
             unitPrice: Number(v.price),
+            subscriptionIntervalMonths: p.oneTimePurchaseAllowed ? undefined : p.subscriptionIntervalMonths ?? undefined,
             outOfStock: Boolean(v.outOfStock),
           },
         ]),
@@ -499,6 +523,14 @@ function renderCart() {
       title.href = target.pathname + target.search;
     }
     name.append(title);
+    const months = item.subscriptionIntervalMonths;
+    if (months) {
+      const cadence = document.createElement("small");
+      cadence.textContent = nb
+        ? months === 1 ? "Abonnement hver måned" : `Abonnement hver ${months}. måned`
+        : months === 1 ? "Monthly subscription" : `Subscription every ${months} months`;
+      name.append(cadence);
+    }
     if (found?.options?.length) {
       const options = document.createElement("small");
       options.textContent = found.options
@@ -549,14 +581,15 @@ function renderCart() {
     remove.addEventListener("click", removeLine);
     row.append(name, detail, quantity, remove);
     const issue = stockIssues.get(item.variantId);
-    if (found?.outOfStock || issue) {
+    const changed = found && (found.subscriptionIntervalMonths !== months || (months && !quote));
+    if (found?.outOfStock || issue || changed) {
       const warning = document.createElement("p");
       warning.className = "cart-stock-error";
       warning.setAttribute("role", "status");
       warning.textContent =
-        found?.outOfStock || issue.maximumQuantity === 0
+        found?.outOfStock || issue?.maximumQuantity === 0
           ? text.outOfStock
-          : text.stockLimit(issue.maximumQuantity);
+          : issue ? text.stockLimit(issue.maximumQuantity) : text.renewalChanged;
       row.append(warning);
     }
     cartRoot.append(row);
@@ -571,6 +604,8 @@ function renderCart() {
       (i) =>
         !variants.has(i.variantId) ||
         variants.get(i.variantId).outOfStock ||
+        (i.subscriptionIntervalMonths && !quote) ||
+        variants.get(i.variantId).subscriptionIntervalMonths !== i.subscriptionIntervalMonths ||
         stockIssues.has(i.variantId),
     );
   cartTotal.textContent = `${text.total}: ${money(finalTotal, formatContext)}`;

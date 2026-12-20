@@ -822,6 +822,8 @@ export interface components {
             /** Format: int32 */
             quantity: number;
             requiresShipping: boolean;
+            /** Format: int32 */
+            subscriptionIntervalMonths?: number | null;
             subtotal: number;
             total: number;
             unitPrice: number;
@@ -915,6 +917,7 @@ export interface components {
             marketHandle: string;
             paymentUrl: string;
             phase: string;
+            renewalGross?: number | null;
             returnUrl: string;
             /** Format: int32 */
             revision: number;
@@ -926,6 +929,8 @@ export interface components {
             shippingMethods: components["schemas"]["SiteCheckoutDeliveryMethodDto"][];
             shippingName?: string | null;
             shippingRequired: boolean;
+            /** Format: int32 */
+            subscriptionIntervalMonths?: number | null;
             subtotal: number;
             total: number;
             vat: number;
@@ -941,12 +946,19 @@ export interface components {
             options: components["schemas"]["SiteVariantOption"][];
             /** Format: int32 */
             quantity: number;
+            /** Format: int32 */
+            subscriptionIntervalMonths?: number | null;
             title: string;
             variantId: string;
         };
         SiteCheckoutLineReq: {
             /** Format: int32 */
             quantity: number;
+            /**
+             * Format: int32
+             * @description To subscribe, send the exact interval offered for this product. Omit to buy once when allowed. Subscription-only products always renew.
+             */
+            subscriptionIntervalMonths?: number | null;
             /** Format: uuid */
             variantId: string;
         };
@@ -1015,7 +1027,11 @@ export interface components {
             marketHandle: string;
             /** Format: uuid */
             marketId: string;
+            /** @description Gross amount of each future charge in the checkout currency. Excludes shipping and one-time items. Null for an ordinary purchase. */
+            renewalGross?: number | null;
             requiresShipping: boolean;
+            /** Format: int32 */
+            subscriptionIntervalMonths?: number | null;
             total: components["schemas"]["SiteCheckoutTotalRes"];
         };
         SiteCheckoutStatusDto: {
@@ -1023,6 +1039,8 @@ export interface components {
             orderNumber?: string | null;
             payment?: string | null;
             phase: string;
+            /** @description Null for ordinary checkout. For recurring checkout, true only after the ReAI contract was created. Does not indicate current access or future payment status. */
+            subscriptionCreated?: boolean | null;
         };
         SiteCheckoutTotalRes: {
             gross: number;
@@ -1418,11 +1436,18 @@ export interface components {
             images: components["schemas"]["ProductImage"][];
             /** @description Name of the model or product line without brand, type or colour, e.g. Vortex for Vortex leggings. */
             modelName?: string | null;
+            /** @description When true, omitting the subscription interval buys once. When false this is a subscription-only product. */
+            oneTimePurchaseAllowed: boolean;
             productType?: string | null;
             seoDescription?: string | null;
             seoTitle: string;
             /** @description Free-form product facts in display order, such as dimensions or weight. Not used for filtering; see attributes. */
             specifications: components["schemas"]["ProductSpecificationDto"][];
+            /**
+             * Format: int32
+             * @description Offered renewal interval in calendar months at the displayed variant price. Null for one-time sales only.
+             */
+            subscriptionIntervalMonths?: number | null;
             title: string;
             variants: components["schemas"]["SiteDeliveryVariantRes"][];
         };

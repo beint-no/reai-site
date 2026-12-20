@@ -77,11 +77,11 @@ export async function readBoundedJson(request, limit = 16_384) {
 }
 
 /**
- * Validate and normalize checkout/cart lines (`[{ variantId, quantity }]`).
+ * Validate and normalize checkout/cart lines including optional recurring purchases.
  * Returns `null` if invalid.
  * @param {any} body
  * @param {{ maxLines?: number, maxQuantity?: number }} [options]
- * @returns {Array<{ variantId: string, quantity: number }> | null}
+ * @returns {Array<{ variantId: string, quantity: number, subscriptionIntervalMonths?: number }> | null}
  */
 export function parseCheckoutLines(body, options = {}) {
   const maxLines = options.maxLines ?? 100;
@@ -94,7 +94,7 @@ export function parseCheckoutLines(body, options = {}) {
   ) {
     return null;
   }
-  /** @type {Array<{ variantId: string, quantity: number }>} */
+  /** @type {Array<{ variantId: string, quantity: number, subscriptionIntervalMonths?: number }>} */
   const lines = [];
   for (const line of body.lines) {
     const variantId = line?.variantId;
@@ -108,7 +108,13 @@ export function parseCheckoutLines(body, options = {}) {
     ) {
       return null;
     }
-    lines.push({ variantId, quantity });
+    const interval = line.subscriptionIntervalMonths;
+    if (interval != null && (!Number.isInteger(interval) || interval < 1 || interval > 12)) {
+      return null;
+    }
+    lines.push(interval == null
+      ? { variantId, quantity }
+      : { variantId, quantity, subscriptionIntervalMonths: interval });
   }
   return lines;
 }
