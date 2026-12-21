@@ -267,13 +267,17 @@ export function startMockSiteApiServer() {
               const found = variantIndex.get(item.variantId);
               if (!found) return null;
               const quantity = Math.max(1, Number(item.quantity) || 1);
-              const lineTotal = found.variant.price * quantity;
+              const option = item.purchaseOptionId && found.variant.purchaseOptions?.find((o) => o.id === item.purchaseOptionId);
+              if (item.purchaseOptionId && !option) throw new Error("Unknown purchase option");
+              const unitPrice = option?.price ?? found.variant.price;
+              const lineTotal = unitPrice * quantity;
               return {
                 variantId: found.variant.id,
                 productTitle: found.product.title,
-                subscriptionIntervalMonths: item.subscriptionIntervalMonths,
+                purchaseOptionId: option?.id,
+                subscriptionIntervalMonths: option?.intervalMonths,
                 quantity,
-                unitPrice: found.variant.price,
+                unitPrice,
                 subtotal: lineTotal,
                 total: lineTotal,
                 lineTotal,

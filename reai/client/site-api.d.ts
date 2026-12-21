@@ -824,6 +824,8 @@ export interface components {
         SiteCartQuoteLineDto: {
             /** Format: int32 */
             giftCardValidityMonths?: number | null;
+            /** Format: uuid */
+            purchaseOptionId?: string | null;
             /** Format: int32 */
             quantity: number;
             requiresShipping: boolean;
@@ -949,6 +951,8 @@ export interface components {
             gross: number;
             imageUrl: string;
             options: components["schemas"]["SiteVariantOption"][];
+            /** Format: uuid */
+            purchaseOptionId?: string | null;
             /** Format: int32 */
             quantity: number;
             /** Format: int32 */
@@ -957,13 +961,13 @@ export interface components {
             variantId: string;
         };
         SiteCheckoutLineReq: {
+            /**
+             * Format: uuid
+             * @description To subscribe, send a purchaseOptions ID from this variant in this market. Omit only for a one-time purchase.
+             */
+            purchaseOptionId?: string | null;
             /** Format: int32 */
             quantity: number;
-            /**
-             * Format: int32
-             * @description To subscribe, send the exact interval offered for this product. Omit to buy once when allowed. Subscription-only products require the interval.
-             */
-            subscriptionIntervalMonths?: number | null;
             /** Format: uuid */
             variantId: string;
         };
@@ -1334,8 +1338,6 @@ export interface components {
             modelName?: string | null;
             oneTimePurchaseAllowed: boolean;
             price: number;
-            /** Format: int32 */
-            subscriptionIntervalMonths?: number | null;
             title: string;
         };
         SiteDeliveryCollectionRes: {
@@ -1444,18 +1446,13 @@ export interface components {
             images: components["schemas"]["ProductImage"][];
             /** @description Name of the model or product line without brand, type or colour, e.g. Vortex for Vortex leggings. */
             modelName?: string | null;
-            /** @description When true, omitting the subscription interval buys once. When false this is a subscription-only product. */
+            /** @description When false, checkout requires a purchaseOptionId from the selected variant. */
             oneTimePurchaseAllowed: boolean;
             productType?: string | null;
             seoDescription?: string | null;
             seoTitle: string;
             /** @description Free-form product facts in display order, such as dimensions or weight. Not used for filtering; see attributes. */
             specifications: components["schemas"]["ProductSpecificationDto"][];
-            /**
-             * Format: int32
-             * @description Offered renewal interval in calendar months at the displayed variant price. Null for one-time sales only.
-             */
-            subscriptionIntervalMonths?: number | null;
             title: string;
             variants: components["schemas"]["SiteDeliveryVariantRes"][];
         };
@@ -1493,6 +1490,8 @@ export interface components {
             id: string;
             options: components["schemas"]["SiteDeliveryOptionRes"][];
             price: number;
+            /** @description Current recurring offers. Empty for one-time-only variants. */
+            purchaseOptions: components["schemas"]["SitePurchaseOptionRes"][];
             /** @description Whether this variant requires physical fulfillment. False does not imply a download or automatic delivery. */
             requiresShipping: boolean;
             sku: string;
@@ -1561,6 +1560,14 @@ export interface components {
             /** Format: int32 */
             rating: number;
             title?: string;
+        };
+        SitePurchaseOptionRes: {
+            /** Format: uuid */
+            id: string;
+            /** Format: int32 */
+            intervalMonths: number;
+            /** @description Gross variant price per billing interval in the selected market currency, before checkout discounts. */
+            price: number;
         };
         SiteStockSubscriptionReq: {
             allowWhilePaused?: boolean;

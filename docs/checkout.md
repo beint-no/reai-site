@@ -2,25 +2,31 @@
 
 ## Trust boundary
 
-The browser sends variant UUIDs, positive quantities and an optional subscription interval to your Worker. The Worker validates origin, payload size, and UUIDs, passes an `Idempotency-Key` to `POST /site/v1/commerce/checkout-sessions`, and returns the checkout URL. ReAI owns prices, discounts, shipping, tax, and inventory reservation.
+The browser sends variant UUIDs, positive quantities and an optional purchase option UUID to your Worker. The Worker validates origin, payload size, and UUIDs, passes an `Idempotency-Key` to `POST /site/v1/commerce/checkout-sessions`, and returns the checkout URL. ReAI owns prices, discounts, shipping, tax, and inventory reservation.
 
 - **Hosted checkout**: redirect the shopper to ReAI's returned `checkoutUrl` (contact, delivery, and payment happen on ReAI).
 - **Merchant-domain checkout**: supply a registered HTTPS `merchantCheckoutUrl` when creating the session; your Worker proxies contact/delivery updates with optimistic revision locking and `no-store` headers, then calls `prepare-payment` and redirects to the payment URL.
 
 ## Selling subscriptions
 
-Set a billing interval of 1–12 months on a digital product or service in its ReAI online store settings. Check **Also allow a one-time purchase at the same price** to let the shopper choose. The storefront starter reads `subscriptionIntervalMonths` and `oneTimePurchaseAllowed` from the catalogue and defaults to buying once whenever available.
+In the ReAI product editor, add one or more recurring purchase options to the product's publication on a site. Each interval is unique within the publication and spans 1–12 months. Leave **Subscriptions only** off to let customers buy once as well. Recurring lines are for digital products and services. One-time merchandise can ship in the initial order.
 
-Send identical lines to the cart quote and checkout endpoints. For example, to buy one item once and subscribe to another every month, send
+For independent pricing, create or reuse a product price list in the market currency. The management operation to create a list is `POST /api/product-price-lists`. Select it on the offer and save. Edit per-variant net prices on the product's market price screen. Editing a shared list affects other publications using it. Existing customer agreements retain their recorded terms.
+
+Each variant's `purchaseOptions` lists the current recurring offers as `{ id, intervalMonths, price }`. Prices are gross per unit per billing period in the current market currency. They use the market price or a separate price list for that interval. The latter must contain a positive price for the variant in the same currency. Show the option price, including its cadence. For subscription-only products the variant price is the lowest offer price.
+
+Default to a one-time purchase where `oneTimePurchaseAllowed` is true. Send identical lines for quote and checkout. For instance, to buy a book and subscribe to a service monthly, use the actual offer on the selected service variant.
 
 ```js
+const monthly = service.purchaseOptions.find(option => option.intervalMonths === 1);
+if (!monthly) throw new Error("Monthly option unavailable");
 const lines = [
   { variantId: book.id, quantity: 1 },
-  { variantId: membership.id, quantity: 1, subscriptionIntervalMonths: 1 },
+  { variantId: service.id, quantity: 1, purchaseOptionId: monthly.id },
 ];
 ```
 
-Use only the offered interval. ReAI validates it against this site's publication. Omitting it buys once when permitted. A subscription-only product requires its interval. A stale one-time cart cannot turn into a subscription. Use one choice per variant and one renewal interval per cart. Physical merchandise can ship with the initial order. Only the recurring lines renew.
+Keep the UUID in the cart. Send neither a price nor an interval as authority. A subscription-only product requires an explicit selection. After an offer disappears, prompt the shopper to choose again. Never substitute a matching interval. Requote after market changes and confirm the returned option. Each checkout supports one choice per variant and a single billing interval across recurring items.
 
 Show `renewalGross` and `subscriptionIntervalMonths` separately from today's total. Percentage discounts on recurring lines carry over. Fixed amounts apply once. ReAI collects card consent before payment, including for merchant-domain checkout. After payment check `subscriptionCreated` on the status response. If false, check again before confirming enrolment. Avoid retrying the purchase. For access to paid content, verify the customer's current entitlement separately.
 

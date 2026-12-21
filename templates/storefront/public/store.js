@@ -220,6 +220,10 @@ function clearCheckoutKey() {
   }
 }
 
+function checkoutLines(cart) {
+  return cart.map(({ variantId, quantity, purchaseOptionId }) => ({ variantId, quantity, purchaseOptionId }));
+}
+
 function readCart() {
   try {
     const value = JSON.parse(localStorage.getItem(CART_KEY) || "[]");
@@ -231,12 +235,13 @@ function readCart() {
           Number.isInteger(item.quantity) &&
           item.quantity > 0 &&
           item.quantity <= 20 &&
-          (item.subscriptionIntervalMonths == null ||
-            (Number.isInteger(item.subscriptionIntervalMonths) &&
+          ((item.purchaseOptionId == null && item.subscriptionIntervalMonths == null) ||
+            (UUID.test(item.purchaseOptionId) && Number.isInteger(item.subscriptionIntervalMonths) &&
               item.subscriptionIntervalMonths >= 1 && item.subscriptionIntervalMonths <= 12))
         )
           rows.set(item.variantId, {
             variantId: item.variantId,
+            purchaseOptionId: item.purchaseOptionId ?? undefined,
             subscriptionIntervalMonths: item.subscriptionIntervalMonths ?? undefined,
             quantity: Math.min(
               20,
@@ -331,9 +336,10 @@ document.querySelectorAll("[data-add-to-cart]").forEach((form) =>
     const cart = readCart(),
       existing = cart.find((item) => item.variantId === variantId);
     const message = form.querySelector("[data-add-message]");
-    const interval = form.elements.subscriptionIntervalMonths?.value;
-    const subscriptionIntervalMonths = interval ? Number(interval) : undefined;
-    if (existing && existing.subscriptionIntervalMonths !== subscriptionIntervalMonths) {
+    const choice = form.querySelector("[data-purchase-for]:not([hidden]) input:checked");
+    const purchaseOptionId = choice?.value || undefined;
+    const subscriptionIntervalMonths = purchaseOptionId ? Number(choice.dataset.months) : undefined;
+    if (existing && existing.purchaseOptionId !== purchaseOptionId) {
       message.textContent = text.changePurchase;
       return;
     }
@@ -345,7 +351,7 @@ document.querySelectorAll("[data-add-to-cart]").forEach((form) =>
     }
     if (existing)
       existing.quantity = Math.min(existing.quantity + quantity, 20);
-    else cart.push({ variantId, quantity, subscriptionIntervalMonths });
+    else cart.push({ variantId, quantity, purchaseOptionId, subscriptionIntervalMonths });
     try {
       saveCart(cart);
       trackEvent("add_to_cart", { variantId, quantity });
@@ -356,12 +362,16 @@ document.querySelectorAll("[data-add-to-cart]").forEach((form) =>
     }
   }),
 );
-const variantSelect = document.querySelector("#variant");
-variantSelect?.addEventListener("change", () => {
-  const option = variantSelect.selectedOptions[0];
+const variantSelect = document.querySelector("#variant, .detail-copy input[name=variantId]");
+function updateSelection() {
+  for (const group of document.querySelectorAll("[data-purchase-for]")) {
+    group.disabled = group.hidden = group.dataset.purchaseFor !== variantSelect.value;
+  }
+  const choice = document.querySelector("[data-purchase-for]:not([hidden]) input:checked");
+  const option = variantSelect.selectedOptions?.[0] || variantSelect;
   const price = document.querySelector("[data-variant-price]");
-  price.textContent = option.dataset.price;
-  if (option.dataset.reference) {
+  price.textContent = choice?.dataset.price || option.dataset.price;
+  if (!choice?.value && option.dataset.reference) {
     const strike = document.createElement("s");
     strike.textContent = option.dataset.reference;
     price.append(" ", strike);
@@ -369,7 +379,12 @@ variantSelect?.addEventListener("change", () => {
   document.querySelector("[data-variant-sku]").textContent = option.dataset.sku
     ? `SKU: ${option.dataset.sku}`
     : "";
-});
+}
+if (variantSelect) {
+  variantSelect.addEventListener("change", updateSelection);
+  document.querySelectorAll("[data-purchase-for]").forEach((group) => group.addEventListener("change", updateSelection));
+  updateSelection();
+}
 document.querySelectorAll("[data-gallery-image]").forEach((button) =>
   button.addEventListener("click", () => {
     const image = button.querySelector("img");
@@ -424,6 +439,7 @@ function buildVariantLookup() {
         handle: meta?.handle || null,
         options: meta?.options || [],
         lineTotal: Number(line.total),
+        purchaseOptionId: line.purchaseOptionId ?? undefined,
         subscriptionIntervalMonths: line.subscriptionIntervalMonths ?? undefined,
         outOfStock: false,
       });
@@ -444,7 +460,7 @@ function buildVariantLookup() {
             handle: p.handle,
             options: v.options || [],
             unitPrice: Number(v.price),
-            subscriptionIntervalMonths: p.oneTimePurchaseAllowed ? undefined : p.subscriptionIntervalMonths ?? undefined,
+            subscriptionOnly: p.oneTimePurchaseAllowed === false,
             outOfStock: Boolean(v.outOfStock),
           },
         ]),
@@ -528,8 +544,8 @@ function renderCart() {
     if (months) {
       const cadence = document.createElement("small");
       cadence.textContent = nb
-        ? months === 1 ? "Abonnement hver måned" : `Abonnement hver ${months}. måned`
-        : months === 1 ? "Monthly subscription" : `Subscription every ${months} months`;
+        ? months === 1 ? "Månedlig abonnement" : months === 12 ? "Årsabonnement" : `Abonnement hver ${months}. måned`
+        : months === 1 ? "Monthly subscription" : months === 12 ? "Annual subscription" : `Subscription every ${months} months`;
       name.append(cadence);
     }
     if (found?.options?.length) {
@@ -582,7 +598,8 @@ function renderCart() {
     remove.addEventListener("click", removeLine);
     row.append(name, detail, quantity, remove);
     const issue = stockIssues.get(item.variantId);
-    const changed = found && (found.subscriptionIntervalMonths !== months || (months && !quote));
+    const changed = found && (found.subscriptionOnly || found.purchaseOptionId !== item.purchaseOptionId ||
+      found.subscriptionIntervalMonths !== months);
     if (!found || found.outOfStock || issue || changed) canCheckout = false;
     if (found?.outOfStock || issue || changed) {
       const warning = document.createElement("p");
@@ -602,6 +619,16 @@ function renderCart() {
     : total;
   checkoutButton.disabled = starting || !canCheckout;
   cartTotal.textContent = `${text.total}: ${money(finalTotal, formatContext)}`;
+  const recurring = quote?.lines.filter((line) => line.purchaseOptionId);
+  if (canCheckout && recurring?.length) {
+    const amount = money(recurring.reduce((sum, line) => sum + Number(line.total), 0), formatContext);
+    const months = recurring[0].subscriptionIntervalMonths;
+    const renewal = document.createElement("small");
+    renewal.textContent = nb
+      ? `Deretter ${amount} ${months === 1 ? "hver måned" : months === 12 ? "hvert år" : `hver ${months}. måned`}`
+      : `Then ${amount} ${months === 1 ? "monthly" : months === 12 ? "yearly" : `every ${months} months`}`;
+    cartTotal.append(renewal);
+  }
   restoreCartFocus(cartRoot, focus);
 }
 async function loadCart() {
@@ -622,7 +649,7 @@ async function loadCart() {
       const quoteResponse = await fetch(route("/reai/cart-quote"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ lines: cart }),
+        body: JSON.stringify({ lines: checkoutLines(cart) }),
         cache: "no-store",
       });
       if (quoteResponse.ok) {
@@ -679,7 +706,7 @@ checkoutButton?.addEventListener("click", async () => {
         "Content-Type": "application/json",
         "Idempotency-Key": checkoutIdempotencyKey(),
       },
-      body: JSON.stringify({ lines: readCart(), ...checkoutAnalytics() }),
+      body: JSON.stringify({ lines: checkoutLines(readCart()), ...checkoutAnalytics() }),
     });
     const result = await response.json();
     if (!response.ok || !result.checkoutUrl) {
