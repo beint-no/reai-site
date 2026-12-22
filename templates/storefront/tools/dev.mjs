@@ -267,12 +267,17 @@ export function startMockSiteApiServer() {
               const found = variantIndex.get(item.variantId);
               if (!found) return null;
               const quantity = Math.max(1, Number(item.quantity) || 1);
-              const lineTotal = found.variant.price * quantity;
+              const option = item.subscriptionPlanId && found.variant.subscriptionPlans?.find((o) => o.id === item.subscriptionPlanId);
+              if (item.subscriptionPlanId && !option) throw new Error("Unknown subscription plan");
+              const unitPrice = option?.price ?? found.variant.price;
+              const lineTotal = unitPrice * quantity;
               return {
                 variantId: found.variant.id,
                 productTitle: found.product.title,
+                subscriptionPlanId: option?.id,
+                subscriptionIntervalMonths: option?.intervalMonths,
                 quantity,
-                unitPrice: found.variant.price,
+                unitPrice,
                 subtotal: lineTotal,
                 total: lineTotal,
                 lineTotal,
