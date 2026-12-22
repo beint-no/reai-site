@@ -221,7 +221,7 @@ function clearCheckoutKey() {
 }
 
 function checkoutLines(cart) {
-  return cart.map(({ variantId, quantity, purchaseOptionId }) => ({ variantId, quantity, purchaseOptionId }));
+  return cart.map(({ variantId, quantity, subscriptionPlanId }) => ({ variantId, quantity, subscriptionPlanId }));
 }
 
 function readCart() {
@@ -235,13 +235,13 @@ function readCart() {
           Number.isInteger(item.quantity) &&
           item.quantity > 0 &&
           item.quantity <= 20 &&
-          ((item.purchaseOptionId == null && item.subscriptionIntervalMonths == null) ||
-            (UUID.test(item.purchaseOptionId) && Number.isInteger(item.subscriptionIntervalMonths) &&
+          ((item.subscriptionPlanId == null && item.subscriptionIntervalMonths == null) ||
+            (UUID.test(item.subscriptionPlanId) && Number.isInteger(item.subscriptionIntervalMonths) &&
               item.subscriptionIntervalMonths >= 1 && item.subscriptionIntervalMonths <= 12))
         )
           rows.set(item.variantId, {
             variantId: item.variantId,
-            purchaseOptionId: item.purchaseOptionId ?? undefined,
+            subscriptionPlanId: item.subscriptionPlanId ?? undefined,
             subscriptionIntervalMonths: item.subscriptionIntervalMonths ?? undefined,
             quantity: Math.min(
               20,
@@ -337,9 +337,9 @@ document.querySelectorAll("[data-add-to-cart]").forEach((form) =>
       existing = cart.find((item) => item.variantId === variantId);
     const message = form.querySelector("[data-add-message]");
     const choice = form.querySelector("[data-purchase-for]:not([hidden]) input:checked");
-    const purchaseOptionId = choice?.value || undefined;
-    const subscriptionIntervalMonths = purchaseOptionId ? Number(choice.dataset.months) : undefined;
-    if (existing && existing.purchaseOptionId !== purchaseOptionId) {
+    const subscriptionPlanId = choice?.value || undefined;
+    const subscriptionIntervalMonths = subscriptionPlanId ? Number(choice.dataset.months) : undefined;
+    if (existing && existing.subscriptionPlanId !== subscriptionPlanId) {
       message.textContent = text.changePurchase;
       return;
     }
@@ -351,7 +351,7 @@ document.querySelectorAll("[data-add-to-cart]").forEach((form) =>
     }
     if (existing)
       existing.quantity = Math.min(existing.quantity + quantity, 20);
-    else cart.push({ variantId, quantity, purchaseOptionId, subscriptionIntervalMonths });
+    else cart.push({ variantId, quantity, subscriptionPlanId, subscriptionIntervalMonths });
     try {
       saveCart(cart);
       trackEvent("add_to_cart", { variantId, quantity });
@@ -439,7 +439,7 @@ function buildVariantLookup() {
         handle: meta?.handle || null,
         options: meta?.options || [],
         lineTotal: Number(line.total),
-        purchaseOptionId: line.purchaseOptionId ?? undefined,
+        subscriptionPlanId: line.subscriptionPlanId ?? undefined,
         subscriptionIntervalMonths: line.subscriptionIntervalMonths ?? undefined,
         outOfStock: false,
       });
@@ -598,7 +598,7 @@ function renderCart() {
     remove.addEventListener("click", removeLine);
     row.append(name, detail, quantity, remove);
     const issue = stockIssues.get(item.variantId);
-    const changed = found && (found.subscriptionOnly || found.purchaseOptionId !== item.purchaseOptionId ||
+    const changed = found && (found.subscriptionOnly || found.subscriptionPlanId !== item.subscriptionPlanId ||
       found.subscriptionIntervalMonths !== months);
     if (!found || found.outOfStock || issue || changed) canCheckout = false;
     if (found?.outOfStock || issue || changed) {
@@ -619,7 +619,7 @@ function renderCart() {
     : total;
   checkoutButton.disabled = starting || !canCheckout;
   cartTotal.textContent = `${text.total}: ${money(finalTotal, formatContext)}`;
-  const recurring = quote?.lines.filter((line) => line.purchaseOptionId);
+  const recurring = quote?.lines.filter((line) => line.subscriptionPlanId);
   if (canCheckout && recurring?.length) {
     const amount = money(recurring.reduce((sum, line) => sum + Number(line.total), 0), formatContext);
     const months = recurring[0].subscriptionIntervalMonths;

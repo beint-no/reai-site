@@ -81,7 +81,7 @@ export async function readBoundedJson(request, limit = 16_384) {
  * Returns `null` if invalid.
  * @param {any} body
  * @param {{ maxLines?: number, maxQuantity?: number }} [options]
- * @returns {Array<{ variantId: string, quantity: number, purchaseOptionId?: string }> | null}
+ * @returns {Array<{ variantId: string, quantity: number, subscriptionPlanId?: string }> | null}
  */
 export function parseCheckoutLines(body, options = {}) {
   const maxLines = options.maxLines ?? 100;
@@ -94,7 +94,7 @@ export function parseCheckoutLines(body, options = {}) {
   ) {
     return null;
   }
-  /** @type {Array<{ variantId: string, quantity: number, purchaseOptionId?: string }>} */
+  /** @type {Array<{ variantId: string, quantity: number, subscriptionPlanId?: string }>} */
   const lines = [];
   for (const line of body.lines) {
     const variantId = line?.variantId;
@@ -108,14 +108,14 @@ export function parseCheckoutLines(body, options = {}) {
     ) {
       return null;
     }
-    const { purchaseOptionId } = line;
+    const { subscriptionPlanId } = line;
     if (line.subscriptionIntervalMonths != null ||
-        (purchaseOptionId != null && (typeof purchaseOptionId !== "string" || !UUID_RE.test(purchaseOptionId)))) {
+        (subscriptionPlanId != null && (typeof subscriptionPlanId !== "string" || !UUID_RE.test(subscriptionPlanId)))) {
       return null;
     }
-    lines.push(purchaseOptionId == null
+    lines.push(subscriptionPlanId == null
       ? { variantId, quantity }
-      : { variantId, quantity, purchaseOptionId });
+      : { variantId, quantity, subscriptionPlanId });
   }
   return lines;
 }

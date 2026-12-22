@@ -817,20 +817,24 @@ export interface components {
             discountCode?: string | null;
             lines: components["schemas"]["SiteCartQuoteLineDto"][];
             locale: string;
+            /** @description Gross amount charged every subscriptionIntervalMonths for the subscription lines, before discounts. Null when the cart holds no subscription. */
+            renewalGross?: number | null;
             requiresShipping: boolean;
+            /** Format: int32 */
+            subscriptionIntervalMonths?: number | null;
             subtotal: number;
             total: number;
         };
         SiteCartQuoteLineDto: {
             /** Format: int32 */
             giftCardValidityMonths?: number | null;
-            /** Format: uuid */
-            purchaseOptionId?: string | null;
             /** Format: int32 */
             quantity: number;
             requiresShipping: boolean;
             /** Format: int32 */
             subscriptionIntervalMonths?: number | null;
+            /** Format: uuid */
+            subscriptionPlanId?: string | null;
             subtotal: number;
             total: number;
             unitPrice: number;
@@ -951,23 +955,23 @@ export interface components {
             gross: number;
             imageUrl: string;
             options: components["schemas"]["SiteVariantOption"][];
-            /** Format: uuid */
-            purchaseOptionId?: string | null;
             /** Format: int32 */
             quantity: number;
             /** Format: int32 */
             subscriptionIntervalMonths?: number | null;
+            /** Format: uuid */
+            subscriptionPlanId?: string | null;
             title: string;
             variantId: string;
         };
         SiteCheckoutLineReq: {
-            /**
-             * Format: uuid
-             * @description To subscribe, send a purchaseOptions ID from this variant in this market. Omit only for a one-time purchase.
-             */
-            purchaseOptionId?: string | null;
             /** Format: int32 */
             quantity: number;
+            /**
+             * Format: uuid
+             * @description To subscribe, send the ID of one of this variant’s subscriptionPlans in the selected market. Omit it to buy once.
+             */
+            subscriptionPlanId?: string | null;
             /** Format: uuid */
             variantId: string;
         };
@@ -1338,6 +1342,11 @@ export interface components {
             modelName?: string | null;
             oneTimePurchaseAllowed: boolean;
             price: number;
+            /**
+             * Format: int32
+             * @description Set when price is charged every this many months because the product is only sold as a subscription. Null for a one-time price.
+             */
+            priceIntervalMonths?: number | null;
             title: string;
         };
         SiteDeliveryCollectionRes: {
@@ -1405,6 +1414,12 @@ export interface components {
             description?: string | null;
             /** @description Sanitized HTML body fragment for product or collection content. Plain descriptions are escaped and line breaks are preserved. Supports paragraphs, headings, lists, emphasis, links and simple tables; scripts, styles and event handlers are removed. Insert only into an HTML body container, never an attribute or script. */
             descriptionHtml?: string | null;
+            giftCard: boolean;
+            /**
+             * Format: int32
+             * @description Show before purchase for gift cards. Calendar months from issue, valid through the anniversary date in Europe/Oslo. Null for no configured expiry or a regular product.
+             */
+            giftCardValidityMonths?: number | null;
             handle: string;
             /** Format: uuid */
             id: string;
@@ -1415,6 +1430,8 @@ export interface components {
             marketId: string;
             /** @description Name of the model or product line without brand, type or colour, e.g. Vortex for Vortex leggings. */
             modelName?: string | null;
+            /** @description When false, checkout requires a subscriptionPlanId from the selected variant. */
+            oneTimePurchaseAllowed: boolean;
             productType?: string | null;
             seoDescription?: string | null;
             seoTitle: string;
@@ -1446,7 +1463,7 @@ export interface components {
             images: components["schemas"]["ProductImage"][];
             /** @description Name of the model or product line without brand, type or colour, e.g. Vortex for Vortex leggings. */
             modelName?: string | null;
-            /** @description When false, checkout requires a purchaseOptionId from the selected variant. */
+            /** @description When false, checkout requires a subscriptionPlanId from the selected variant. */
             oneTimePurchaseAllowed: boolean;
             productType?: string | null;
             seoDescription?: string | null;
@@ -1490,11 +1507,11 @@ export interface components {
             id: string;
             options: components["schemas"]["SiteDeliveryOptionRes"][];
             price: number;
-            /** @description Current recurring offers. Empty for one-time-only variants. */
-            purchaseOptions: components["schemas"]["SitePurchaseOptionRes"][];
             /** @description Whether this variant requires physical fulfillment. False does not imply a download or automatic delivery. */
             requiresShipping: boolean;
             sku: string;
+            /** @description Plans a shopper can subscribe to in this market. Empty when the variant is only sold once. */
+            subscriptionPlans: components["schemas"]["SiteSubscriptionPlanRes"][];
             vatRate: number;
         };
         SiteMarketingContextDto: {
@@ -1561,14 +1578,6 @@ export interface components {
             rating: number;
             title?: string;
         };
-        SitePurchaseOptionRes: {
-            /** Format: uuid */
-            id: string;
-            /** Format: int32 */
-            intervalMonths: number;
-            /** @description Gross variant price per billing interval in the selected market currency, before checkout discounts. */
-            price: number;
-        };
         SiteStockSubscriptionReq: {
             allowWhilePaused?: boolean;
             consent: boolean;
@@ -1606,6 +1615,14 @@ export interface components {
             /** Format: uuid */
             marketId: string;
             products: components["schemas"]["SiteDeliveryProductRes"][];
+        };
+        SiteSubscriptionPlanRes: {
+            /** Format: uuid */
+            id: string;
+            /** Format: int32 */
+            intervalMonths: number;
+            /** @description Gross variant price per billing interval in the selected market currency, before checkout discounts. */
+            price: number;
         };
         SiteVariantAvailabilityRes: {
             /**

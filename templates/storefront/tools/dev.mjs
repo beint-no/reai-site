@@ -267,14 +267,14 @@ export function startMockSiteApiServer() {
               const found = variantIndex.get(item.variantId);
               if (!found) return null;
               const quantity = Math.max(1, Number(item.quantity) || 1);
-              const option = item.purchaseOptionId && found.variant.purchaseOptions?.find((o) => o.id === item.purchaseOptionId);
-              if (item.purchaseOptionId && !option) throw new Error("Unknown purchase option");
+              const option = item.subscriptionPlanId && found.variant.subscriptionPlans?.find((o) => o.id === item.subscriptionPlanId);
+              if (item.subscriptionPlanId && !option) throw new Error("Unknown subscription plan");
               const unitPrice = option?.price ?? found.variant.price;
               const lineTotal = unitPrice * quantity;
               return {
                 variantId: found.variant.id,
                 productTitle: found.product.title,
-                purchaseOptionId: option?.id,
+                subscriptionPlanId: option?.id,
                 subscriptionIntervalMonths: option?.intervalMonths,
                 quantity,
                 unitPrice,

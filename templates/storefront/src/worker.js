@@ -121,10 +121,10 @@ function picture(
 
 function purchaseOptions(product, selected, store, t) {
   return product.variants.map((variant) => {
-    if (!variant.purchaseOptions?.length) return "";
+    if (!variant.subscriptionPlans?.length) return "";
     const choices = [
       ...(product.oneTimePurchaseAllowed ? [{ id: "", price: variant.price, intervalMonths: 0 }] : []),
-      ...variant.purchaseOptions,
+      ...variant.subscriptionPlans,
     ];
     const active = variant.id === selected?.id;
     return `<fieldset class="purchase-options" data-purchase-for="${escapeHtml(variant.id)}"${active ? "" : " hidden disabled"}>
@@ -144,7 +144,7 @@ function card(product, store) {
   const href = `/products/${encodeURIComponent(product.handle)}`;
   const t = ui(store.locale);
   const variants = product.variants || [];
-  const hasPlans = variants.some((v) => v.purchaseOptions?.length);
+  const hasPlans = variants.some((v) => v.subscriptionPlans?.length);
   const action =
     variants.length === 1 && !hasPlans
       ? `<form data-add-to-cart>
@@ -612,7 +612,7 @@ function productPage(site, store, product, requestedVariant) {
         variant.options
           ?.map((option) => `${option.name}: ${option.value}`)
           .join(" · ") || t.standard;
-      return `<option value="${escapeHtml(variant.id)}" data-price="${escapeHtml(price(variant.price, store.currency, store.locale))}" data-reference="${Number(variant.compareAtPrice) > Number(variant.price) ? escapeHtml(price(variant.compareAtPrice, store.currency, store.locale)) : ""}" data-sku="${escapeHtml(variant.sku || "")}" data-out-of-stock="${Boolean(variant.outOfStock)}"${variant.id === selected?.id ? " selected" : ""}${variant.outOfStock ? " disabled" : ""}>${escapeHtml(label)}${variant.purchaseOptions?.length ? "" : ` · ${escapeHtml(price(variant.price, store.currency, store.locale))}`}${variant.outOfStock ? ` · ${t.outOfStock}` : ""}</option>`;
+      return `<option value="${escapeHtml(variant.id)}" data-price="${escapeHtml(price(variant.price, store.currency, store.locale))}" data-reference="${Number(variant.compareAtPrice) > Number(variant.price) ? escapeHtml(price(variant.compareAtPrice, store.currency, store.locale)) : ""}" data-sku="${escapeHtml(variant.sku || "")}" data-out-of-stock="${Boolean(variant.outOfStock)}"${variant.id === selected?.id ? " selected" : ""}${variant.outOfStock ? " disabled" : ""}>${escapeHtml(label)}${variant.subscriptionPlans?.length ? "" : ` · ${escapeHtml(price(variant.price, store.currency, store.locale))}`}${variant.outOfStock ? ` · ${t.outOfStock}` : ""}</option>`;
     })
     .join("");
   const unavailable = variants.filter((variant) => variant.outOfStock);
@@ -646,11 +646,11 @@ function productPage(site, store, product, requestedVariant) {
         : ""
     }</div>
       <div class="detail-copy"><span class="eyebrow">${escapeHtml(product.brand || site.name)}</span>
-        <h1>${escapeHtml(product.title)}</h1><p class="detail-price" data-variant-price>${escapeHtml(price(product.oneTimePurchaseAllowed === false ? selected?.purchaseOptions?.[0]?.price : selected?.price, store.currency, store.locale))}${Number(selected?.compareAtPrice) > Number(selected?.price) ? ` <s>${escapeHtml(price(selected.compareAtPrice, store.currency, store.locale))}</s>` : ""}</p><p class="variant-sku" data-variant-sku>${selected?.sku ? `SKU: ${escapeHtml(selected.sku)}` : ""}</p>
+        <h1>${escapeHtml(product.title)}</h1><p class="detail-price" data-variant-price>${escapeHtml(price(product.oneTimePurchaseAllowed === false ? selected?.subscriptionPlans?.[0]?.price : selected?.price, store.currency, store.locale))}${Number(selected?.compareAtPrice) > Number(selected?.price) ? ` <s>${escapeHtml(price(selected.compareAtPrice, store.currency, store.locale))}</s>` : ""}</p><p class="variant-sku" data-variant-sku>${selected?.sku ? `SKU: ${escapeHtml(selected.sku)}` : ""}</p>
         ${descriptionHtml(product)}
         ${
           options
-            ? `<form data-add-to-cart>${variants.length === 1 && selected?.purchaseOptions?.length && !selected.options?.length
+            ? `<form data-add-to-cart>${variants.length === 1 && selected?.subscriptionPlans?.length && !selected.options?.length
               ? `<input type="hidden" name="variantId" data-sku="${escapeHtml(selected.sku || "")}" value="${escapeHtml(selected.id)}">`
               : `<label for="variant">${t.options}</label><select id="variant" name="variantId" required${soldOut ? " disabled" : ""}>${options}</select>`}
           ${purchaseOptions(product, selected, store, t)}
