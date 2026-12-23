@@ -68,6 +68,7 @@ func packageRules() []Rule {
 					for k := range repo.Package.Dependencies {
 						names = append(names, k)
 					}
+					slices.Sort(names)
 					return []Finding{{
 						Rule:     "pkg/zero-runtime-deps",
 						Severity: SeverityError,

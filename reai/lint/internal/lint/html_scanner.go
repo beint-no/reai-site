@@ -3,6 +3,7 @@ package lint
 import (
 	"encoding/json/v2"
 	"fmt"
+	"net/url"
 	"strings"
 )
 
@@ -75,6 +76,43 @@ func isDeprecatedHTMLTag(name string) bool {
 		return equalFoldASCII(name, "frameset")
 	}
 	return false
+}
+
+// isExecutableScriptType reports whether an inline <script> with this lowercased type runs as code.
+// Every other type is a data block (https://html.spec.whatwg.org/multipage/scripting.html#attr-script-type).
+func isExecutableScriptType(scriptType string) bool {
+	switch scriptType {
+	case "", "module",
+		"application/ecmascript", "application/javascript", "application/x-ecmascript", "application/x-javascript",
+		"text/ecmascript", "text/javascript", "text/javascript1.0", "text/javascript1.1", "text/javascript1.2",
+		"text/javascript1.3", "text/javascript1.4", "text/javascript1.5", "text/jscript", "text/livescript",
+		"text/x-ecmascript", "text/x-javascript":
+		return true
+	}
+	return false
+}
+
+// indexAnchorEnd finds the next </a> end tag without matching </article>, </aside>, or </abbr>.
+func indexAnchorEnd(s string) int {
+	for i := 0; ; {
+		rel := indexFoldASCII(s[i:], "</a")
+		if rel < 0 {
+			return -1
+		}
+		end := i + rel + len("</a")
+		if end == len(s) || !isHTMLTagByte[s[end]] {
+			return i + rel
+		}
+		i = end
+	}
+}
+
+// percentDecoded decodes %XX escapes the way browsers match URLs to ids and files.
+func percentDecoded(s string) string {
+	if decoded, err := url.PathUnescape(s); err == nil {
+		return decoded
+	}
+	return s
 }
 
 func isCheckedStaticAssetExt(path string) bool {
@@ -179,16 +217,16 @@ func scanHTMLFile(repo *RepoContext, f SourceFile, rulePrefix string, out []Find
 	}
 
 	var (
-		seenMissing      map[string]bool
-		seenMissingLinks map[string]bool
+		seenMissing       map[string]bool
+		seenMissingLinks  map[string]bool
 		seenRedirectLinks map[string]bool
-		seenIDs          map[string]bool
-		labelFors        []labelForRef
-		anchorRefs       []anchorRef
-		idRefAttrs       []idRefAttr
-		redirects        []string
-		redirectsLoaded  bool
-		redirectMap      map[string]string
+		seenIDs           map[string]bool
+		labelFors         []labelForRef
+		anchorRefs        []anchorRef
+		idRefAttrs        []idRefAttr
+		redirects         []string
+		redirectsLoaded   bool
+		redirectMap       map[string]string
 		redirectMapLoaded bool
 
 		isFullDoc              bool
@@ -202,35 +240,38 @@ func scanHTMLFile(repo *RepoContext, f SourceFile, rulePrefix string, out []Find
 		inHead                 bool
 		aDepth                 int
 		buttonDepth            int
+		svgDepth               int
+		templateDepth          int
+		inTextarea             bool
 
-		reportedInlineHandler    bool
-		reportedLazyLCP          bool
-		reportedExternalCDN      bool
-		reportedMixedContent     bool
-		reportedNoopener         bool
-		reportedImgAlt           bool
-		reportedDeprecated       bool
-		reportedDuplicateID      bool
+		reportedInlineHandler     bool
+		reportedLazyLCP           bool
+		reportedExternalCDN       bool
+		reportedMixedContent      bool
+		reportedNoopener          bool
+		reportedImgAlt            bool
+		reportedDeprecated        bool
+		reportedDuplicateID       bool
 		reportedNestedInteractive bool
-		reportedEmptyHref        bool
-		reportedAutoplayVideo    bool
-		reportedSyncScript       bool
-		reportedMetaRefresh      bool
-		reportedPositiveTabindex bool
-		reportedUnlabeledIframe  bool
-		reportedButtonType       bool
-		reportedMissingAccName   bool
-		reportedImgDims          bool
-		reportedOgImage          bool
-		reportedCanonical        bool
-		canonicalCount           int
-		reportedDupCanonical     bool
-		reportedProtoRelURL      bool
-		reportedLegacyScriptType bool
-		h1Count                  int
-		reportedMultiH1          bool
-		reportedPlaceholderText  bool
-		reportedJSLeak           bool
+		reportedEmptyHref         bool
+		reportedAutoplayVideo     bool
+		reportedSyncScript        bool
+		reportedMetaRefresh       bool
+		reportedPositiveTabindex  bool
+		reportedUnlabeledIframe   bool
+		reportedButtonType        bool
+		reportedMissingAccName    bool
+		reportedImgDims           bool
+		reportedOgImage           bool
+		reportedCanonical         bool
+		canonicalCount            int
+		reportedDupCanonical      bool
+		reportedProtoRelURL       bool
+		reportedLegacyScriptType  bool
+		h1Count                   int
+		reportedMultiH1           bool
+		reportedPlaceholderText   bool
+		reportedJSLeak            bool
 	)
 
 	// Incremental line tracking using SIMD strings.Count only on demand.
@@ -244,10 +285,67 @@ func scanHTMLFile(repo *RepoContext, f SourceFile, rulePrefix string, out []Find
 		return line
 	}
 
+	checkLocalAsset := func(rawURL string, offset int) {
+		if len(pubFiles) == 0 || rawURL == "" || rawURL[0] != '/' || strings.HasPrefix(rawURL, "//") || !ruleEnabled("html/local-asset-exists", rulePrefix) {
+			return
+		}
+		clean := rawURL
+		if q := strings.IndexAny(clean, "?#"); q >= 0 {
+			clean = clean[:q]
+		}
+		// /cdn-cgi/ is served by Cloudflare (e.g. /cdn-cgi/image/<options>/<source>), never from disk.
+		if !isCheckedStaticAssetExt(clean) || pubFiles[clean] || pubFiles[percentDecoded(clean)] || seenMissing[clean] || strings.HasPrefix(clean, "/cdn-cgi/") {
+			return
+		}
+		if seenMissing == nil {
+			seenMissing = map[string]bool{}
+		}
+		seenMissing[clean] = true
+		out = append(out, Finding{
+			Rule:     "html/local-asset-exists",
+			Severity: SeverityError,
+			Repo:     repo.Name,
+			File:     f.RelPath,
+			Line:     lineAt(offset),
+			Message:  fmt.Sprintf("references missing static asset %q (not found under %s/)", clean, pubRoot),
+			Hint:     fmt.Sprintf("add the missing file at %s%s or fix the href/src path", pubRoot, clean),
+		})
+	}
+
+	checkSrcset := func(srcset string, offset int) {
+		if strings.ContainsAny(srcset, "{}$") {
+			return // unrendered template
+		}
+		for srcset = trimSpaceASCII(srcset); srcset != ""; {
+			end := 0
+			for end < len(srcset) && !isSpaceByte[srcset[end]] {
+				end++
+			}
+			// A URL may contain commas; only a trailing one ends the candidate, otherwise descriptors follow.
+			candidate := strings.TrimRight(srcset[:end], ",")
+			checkLocalAsset(candidate, offset)
+			srcset = srcset[end:]
+			if len(candidate) == end {
+				if comma := strings.IndexByte(srcset, ','); comma >= 0 {
+					srcset = srcset[comma+1:]
+				} else {
+					return
+				}
+			}
+			srcset = strings.TrimLeft(srcset, ", \t\r\n\f")
+		}
+	}
+
 	var attrBuf [32]htmlAttr
 
 	for i := 0; i < n; {
-		rel := strings.IndexByte(s[i:], '<')
+		var rel int
+		if inTextarea {
+			rel = indexFoldASCII(s[i:], "</textarea") // contents are text, not markup
+			inTextarea = false
+		} else {
+			rel = strings.IndexByte(s[i:], '<')
+		}
 		textEnd := n
 		if rel >= 0 {
 			textEnd = i + rel
@@ -348,6 +446,14 @@ func scanHTMLFile(repo *RepoContext, f SourceFile, rulePrefix string, out []Find
 				if buttonDepth > 0 {
 					buttonDepth--
 				}
+			} else if equalFoldASCII(tagName, "svg") {
+				if svgDepth > 0 {
+					svgDepth--
+				}
+			} else if equalFoldASCII(tagName, "template") {
+				if templateDepth > 0 {
+					templateDepth--
+				}
 			}
 			end := strings.IndexByte(s[j:], '>')
 			if end < 0 {
@@ -437,27 +543,28 @@ func scanHTMLFile(repo *RepoContext, f SourceFile, rulePrefix string, out []Find
 
 		// Scan common attributes once per tag.
 		var (
-			hasAlt      bool
-			hasWidth    bool
-			hasHeight   bool
-			hasHref     bool
-			hrefVal     string
-			hasSrc      bool
-			srcVal      string
-			hasType     bool
-			typeVal     string
-			hasDefer    bool
-			hasAsync    bool
-			hasAutoplay bool
-			hasMuted    bool
-			targetVal   string
-			relVal      string
-			titleVal    string
-			charsetVal  string
-			httpEquiv   string
-			metaName    string
-			metaProp    string
-			metaContent string
+			hasAlt           bool
+			hasWidth         bool
+			hasHeight        bool
+			hasHref          bool
+			hrefVal          string
+			hasSrc           bool
+			srcVal           string
+			hasType          bool
+			typeVal          string
+			languageVal      string
+			hasDefer         bool
+			hasAsync         bool
+			hasAutoplay      bool
+			hasMuted         bool
+			targetVal        string
+			relVal           string
+			titleVal         string
+			charsetVal       string
+			httpEquiv        string
+			metaName         string
+			metaProp         string
+			metaContent      string
 			forVal           string
 			loadingVal       string
 			fetchPriorityVal string
@@ -515,7 +622,12 @@ func scanHTMLFile(repo *RepoContext, f SourceFile, rulePrefix string, out []Find
 					if seenIDs == nil {
 						seenIDs = make(map[string]bool, 16)
 					}
-					if seenIDs[a.val] {
+					if templateDepth > 0 {
+						// Template contents are separate trees; an id may repeat between them.
+						if _, seen := seenIDs[a.val]; !seen {
+							seenIDs[a.val] = false
+						}
+					} else if seenIDs[a.val] {
 						if !reportedDuplicateID && ruleEnabled("html/no-duplicate-id", rulePrefix) {
 							reportedDuplicateID = true
 							out = append(out, Finding{
@@ -568,7 +680,11 @@ func scanHTMLFile(repo *RepoContext, f SourceFile, rulePrefix string, out []Find
 					hasWidth = true
 				}
 			case 6:
-				if equalFoldASCII(an, "target") {
+				if equalFoldASCII(an, "srcset") {
+					checkSrcset(a.val, lt)
+				} else if equalFoldASCII(an, "poster") {
+					checkLocalAsset(trimSpaceASCII(a.val), lt)
+				} else if equalFoldASCII(an, "target") {
 					targetVal = a.val
 				} else if equalFoldASCII(an, "height") {
 					hasHeight = true
@@ -586,6 +702,8 @@ func scanHTMLFile(repo *RepoContext, f SourceFile, rulePrefix string, out []Find
 			case 8:
 				if equalFoldASCII(an, "autoplay") {
 					hasAutoplay = true
+				} else if equalFoldASCII(an, "language") {
+					languageVal = a.val
 				} else if equalFoldASCII(an, "property") {
 					metaProp = a.val
 				} else if equalFoldASCII(an, "tabindex") && !reportedPositiveTabindex && ruleEnabled("html/no-positive-tabindex", rulePrefix) {
@@ -611,7 +729,9 @@ func scanHTMLFile(repo *RepoContext, f SourceFile, rulePrefix string, out []Find
 					idRefAttrs = appendIDRefs(idRefAttrs, "commandfor", a.val, lineAt(lt))
 				}
 			case 11:
-				if equalFoldASCII(an, "aria-hidden") && equalFoldASCII(trimSpaceASCII(a.val), "true") {
+				if equalFoldASCII(an, "imagesrcset") {
+					checkSrcset(a.val, lt)
+				} else if equalFoldASCII(an, "aria-hidden") && equalFoldASCII(trimSpaceASCII(a.val), "true") {
 					isAriaHidden = true
 				}
 			case 13:
@@ -634,6 +754,16 @@ func scanHTMLFile(repo *RepoContext, f SourceFile, rulePrefix string, out []Find
 			}
 		}
 
+		if !selfClosing {
+			if equalFoldASCII(tagName, "svg") {
+				svgDepth++
+			} else if equalFoldASCII(tagName, "template") {
+				templateDepth++
+			} else if equalFoldASCII(tagName, "textarea") {
+				inTextarea = true
+			}
+		}
+
 		// URL attribute checks (local asset existence, mixed content, external CDN).
 		for uIdx := range 2 {
 			var rawURL string
@@ -651,29 +781,7 @@ func scanHTMLFile(repo *RepoContext, f SourceFile, rulePrefix string, out []Find
 			if len(rawURL) == 0 {
 				continue
 			}
-			if rawURL[0] == '/' && (len(rawURL) == 1 || rawURL[1] != '/') && len(pubFiles) > 0 && ruleEnabled("html/local-asset-exists", rulePrefix) {
-				clean := rawURL
-				if q := strings.IndexAny(clean, "?#"); q >= 0 {
-					clean = clean[:q]
-				}
-				if isCheckedStaticAssetExt(clean) && !pubFiles[clean] {
-					if seenMissing == nil {
-						seenMissing = map[string]bool{}
-					}
-					if !seenMissing[clean] {
-						seenMissing[clean] = true
-						out = append(out, Finding{
-							Rule:     "html/local-asset-exists",
-							Severity: SeverityError,
-							Repo:     repo.Name,
-							File:     f.RelPath,
-							Line:     lineAt(lt),
-							Message:  fmt.Sprintf("references missing static asset %q (not found under %s/)", clean, pubRoot),
-							Hint:     fmt.Sprintf("add the missing file at %s%s or fix the href/src path", pubRoot, clean),
-						})
-					}
-				}
-			}
+			checkLocalAsset(rawURL, lt)
 			if !reportedMixedContent && hasPrefixFoldASCII(rawURL, "http://") && ruleEnabled("html/no-mixed-content", rulePrefix) {
 				if !hasPrefixFoldASCII(rawURL, "http://localhost") &&
 					!hasPrefixFoldASCII(rawURL, "http://127.0.0.1") &&
@@ -702,7 +810,7 @@ func scanHTMLFile(repo *RepoContext, f SourceFile, rulePrefix string, out []Find
 					Hint:     "replace //host/... with an explicit https://host/... URL",
 				})
 			}
-			if !reportedExternalCDN && ruleEnabled("html/no-external-cdn", rulePrefix) {
+			if !reportedExternalCDN && !equalFoldASCII(tagName, "a") && ruleEnabled("html/no-external-cdn", rulePrefix) {
 				if matched, _ := findBannedCDNURL(rawURL); matched != "" {
 					reportedExternalCDN = true
 					out = append(out, Finding{
@@ -750,7 +858,7 @@ func scanHTMLFile(repo *RepoContext, f SourceFile, rulePrefix string, out []Find
 				if !selfClosing {
 					aDepth++
 					if !reportedMissingAccName && hasHref && !hasAriaName && trimSpaceASCII(titleVal) == "" && !isAriaHidden && !isHidden && ruleEnabled("html/accessible-interactive-name", rulePrefix) {
-						if closeRel := indexFoldASCII(s[i:], "</a"); closeRel >= 0 {
+						if closeRel := indexAnchorEnd(s[i:]); closeRel >= 0 {
 							if !hasAccessibleInnerName(s[i : i+closeRel]) {
 								reportedMissingAccName = true
 								out = append(out, Finding{
@@ -792,8 +900,8 @@ func scanHTMLFile(repo *RepoContext, f SourceFile, rulePrefix string, out []Find
 				} else if hasHref {
 					trimmedHref := trimSpaceASCII(hrefVal)
 					if len(trimmedHref) > 1 && trimmedHref[0] == '#' {
-						frag := trimmedHref[1:]
-						if !equalFoldASCII(frag, "top") && !strings.ContainsAny(frag, "{}$") {
+						frag, _, _ := strings.Cut(trimmedHref[1:], ":~:") // drop text fragment directives
+						if frag != "" && !equalFoldASCII(frag, "top") && !strings.ContainsAny(frag, "{}$") {
 							anchorRefs = append(anchorRefs, anchorRef{id: frag, line: lineAt(lt)})
 						}
 					} else if len(trimmedHref) > 0 && len(pubFiles) > 0 && (ruleEnabled("html/internal-link-exists", rulePrefix) || ruleEnabled("html/no-link-to-redirect", rulePrefix)) {
@@ -809,7 +917,7 @@ func scanHTMLFile(repo *RepoContext, f SourceFile, rulePrefix string, out []Find
 									if !isRedir && trimmedTarget != "" {
 										dest, isRedir = redirectMap[trimmedTarget]
 									}
-									if isRedir {
+									if isRedir && dest != target {
 										if seenRedirectLinks == nil {
 											seenRedirectLinks = map[string]bool{}
 										}
@@ -834,7 +942,7 @@ func scanHTMLFile(repo *RepoContext, f SourceFile, rulePrefix string, out []Find
 									redirectsLoaded = true
 									redirects = loadPublicRedirects(repo, pubRoot)
 								}
-								if !staticInternalTargetExists(target, pubFiles, redirects) {
+								if !staticInternalTargetExists(target, pubFiles, redirects) && !staticInternalTargetExists(percentDecoded(target), pubFiles, redirects) {
 									if seenMissingLinks == nil {
 										seenMissingLinks = map[string]bool{}
 									}
@@ -858,7 +966,9 @@ func scanHTMLFile(repo *RepoContext, f SourceFile, rulePrefix string, out []Find
 			}
 		case 2:
 			if equalFoldASCII(tagName, "h1") {
-				h1Count++
+				if templateDepth == 0 {
+					h1Count++
+				}
 				if h1Count > 1 && !reportedMultiH1 && ruleEnabled("html/no-multiple-h1", rulePrefix) {
 					reportedMultiH1 = true
 					out = append(out, Finding{
@@ -916,6 +1026,8 @@ func scanHTMLFile(repo *RepoContext, f SourceFile, rulePrefix string, out []Find
 				if !selfClosing {
 					inHead = true
 				}
+			} else if equalFoldASCII(tagName, "body") {
+				inHead = false // </head> is optional
 			} else if equalFoldASCII(tagName, "html") {
 				htmlTagLine = lineAt(lt)
 				if hasLangAttr {
@@ -1008,7 +1120,7 @@ func scanHTMLFile(repo *RepoContext, f SourceFile, rulePrefix string, out []Find
 			if equalFoldASCII(tagName, "title") && !selfClosing {
 				closeRel := indexFoldASCII(s[i:], "</title")
 				if closeRel >= 0 {
-					if trimSpaceASCII(s[i:i+closeRel]) != "" {
+					if svgDepth == 0 && trimSpaceASCII(s[i:i+closeRel]) != "" {
 						hasTitle = true
 					}
 					gt := strings.IndexByte(s[i+closeRel:], '>')
@@ -1074,6 +1186,18 @@ func scanHTMLFile(repo *RepoContext, f SourceFile, rulePrefix string, out []Find
 						Hint:     `omit legacy type="text/javascript" (or use type="module" for ES modules)`,
 					})
 				}
+				if !reportedLegacyScriptType && equalFoldASCII(trimSpaceASCII(languageVal), "javascript") && ruleEnabled("html/no-legacy-script-type", rulePrefix) {
+					reportedLegacyScriptType = true
+					out = append(out, Finding{
+						Rule:     "html/no-legacy-script-type",
+						Severity: SeverityError,
+						Repo:     repo.Name,
+						File:     f.RelPath,
+						Line:     lineAt(lt),
+						Message:  fmt.Sprintf(`<script> declares obsolete language=%q`, trimSpaceASCII(languageVal)),
+						Hint:     `remove the obsolete language attribute (or use type="module" for ES modules)`,
+					})
+				}
 				if inHead && !reportedSyncScript && hasSrc && !hasDefer && !hasAsync &&
 					!containsFoldASCII(typeVal, "module") && !containsFoldASCII(typeVal, "ld+json") &&
 					ruleEnabled("html/no-sync-script-in-head", rulePrefix) {
@@ -1111,13 +1235,7 @@ func scanHTMLFile(repo *RepoContext, f SourceFile, rulePrefix string, out []Find
 										})
 									}
 								}
-							} else if len(body) > 0 &&
-								scriptType != "application/ld+json" &&
-								scriptType != "speculationrules" &&
-								scriptType != "application/json" &&
-								scriptType != "importmap" &&
-								scriptType != "text/template" &&
-								scriptType != "text/html" &&
+							} else if len(body) > 0 && isExecutableScriptType(scriptType) &&
 								!strings.Contains(strings.ToLower(s[lt:i]), "nonce=") &&
 								ruleEnabled("html/no-inline-script", rulePrefix) {
 								out = append(out, Finding{
@@ -1200,10 +1318,15 @@ func scanHTMLFile(repo *RepoContext, f SourceFile, rulePrefix string, out []Find
 		}
 	}
 
+	hasID := func(id string) bool {
+		_, ok := seenIDs[id]
+		return ok
+	}
+
 	// Cross-check <label for="x"> against IDs collected in this document.
 	if len(labelFors) > 0 && ruleEnabled("html/label-for-exists", rulePrefix) {
 		for _, lf := range labelFors {
-			if !seenIDs[lf.id] {
+			if !hasID(lf.id) {
 				out = append(out, Finding{
 					Rule:     "html/label-for-exists",
 					Severity: SeverityError,
@@ -1223,7 +1346,7 @@ func scanHTMLFile(repo *RepoContext, f SourceFile, rulePrefix string, out []Find
 	if isFullDoc && len(anchorRefs) > 0 && ruleEnabled("html/anchor-target-exists", rulePrefix) {
 		var seenBrokenAnchor map[string]bool
 		for _, ar := range anchorRefs {
-			if !seenIDs[ar.id] {
+			if !hasID(ar.id) && !hasID(percentDecoded(ar.id)) {
 				if seenBrokenAnchor == nil {
 					seenBrokenAnchor = map[string]bool{}
 				}
@@ -1247,7 +1370,7 @@ func scanHTMLFile(repo *RepoContext, f SourceFile, rulePrefix string, out []Find
 	if isFullDoc && len(idRefAttrs) > 0 && ruleEnabled("html/idref-exists", rulePrefix) {
 		var seenBrokenIDRef map[string]bool
 		for _, ref := range idRefAttrs {
-			if !seenIDs[ref.id] {
+			if !hasID(ref.id) {
 				if seenBrokenIDRef == nil {
 					seenBrokenIDRef = map[string]bool{}
 				}
@@ -1435,6 +1558,9 @@ func hasAccessibleInnerName(inner string) bool {
 			for _, attr := range [...]string{"alt=", "aria-label=", "aria-labelledby="} {
 				if idx := strings.Index(lowerTag, attr); idx >= 0 {
 					rest := strings.TrimSpace(tag[idx+len(attr):])
+					if rest != "" && attr == "alt=" && rest[0] != '"' && rest[0] != '\'' {
+						return true // unquoted, so never empty
+					}
 					if len(rest) >= 2 && (rest[0] == '"' || rest[0] == '\'') {
 						q := rest[0]
 						if endQ := strings.IndexByte(rest[1:], q); endQ > 0 && trimSpaceASCII(rest[1:1+endQ]) != "" {

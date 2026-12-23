@@ -105,6 +105,10 @@ func TestCheckExternalLinks(t *testing.T) {
 		switch r.URL.Path {
 		case "/ok":
 			w.WriteHeader(http.StatusOK)
+		case "/query":
+			if r.URL.Query().Get("b") != "2" {
+				w.WriteHeader(http.StatusNotFound)
+			}
 		case "/missing":
 			w.WriteHeader(http.StatusNotFound)
 		case "/gone":
@@ -132,6 +136,7 @@ func TestCheckExternalLinks(t *testing.T) {
 		FrontendHTML: []SourceFile{{
 			RelPath: "public/index.html",
 			Content: `<a href="https://reop.no/ok">ok</a>
+<a href="https://reop.no/query?a=1&amp;b=2">entity</a>
 <a href="https://reop.no/missing">missing</a>
 <a href="https://reop.no/gone#sec">gone</a>
 <a href="https://reop.no/blocked">blocked</a>

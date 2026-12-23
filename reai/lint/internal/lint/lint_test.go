@@ -1320,7 +1320,7 @@ func TestV212BuildTimeAndSecurityRules(t *testing.T) {
 		"$schema": "https://unpkg.com/wrangler/config-schema.json",
 		"name": "v212-bad",
 		"main": "src/worker.js",
-		"compatibility_date": "2026-12-16",
+		"compatibility_date": "2026-08-03",
 		"observability": { "enabled": true },
 		"assets": { "directory": "./public", "binding": "ASSETS" }
 	}`)

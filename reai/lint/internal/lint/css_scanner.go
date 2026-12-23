@@ -37,7 +37,7 @@ func hasCSSVarDefinition(content, varName string, requireColon bool) bool {
 		prevOK := pos == 0 || !isCSSIdentByte[content[pos-1]]
 		nextOK := after == len(content) || !isCSSIdentByte[content[after]]
 		if prevOK && nextOK {
-			if !requireColon {
+			if !requireColon || strings.HasSuffix(strings.TrimRight(content[:pos], " \t\r\n\f"), "@property") {
 				return true
 			}
 			k := after
@@ -75,6 +75,13 @@ func isCSSVarDefinedInRepo(repo *RepoContext, varName string) bool {
 		}
 	}
 	return false
+}
+
+// isCSSSelectorTail reports whether rest runs into '{' before the statement ends, so a nested
+// `a:hover #faded {` is a selector rather than a declaration with a hex color.
+func isCSSSelectorTail(rest string) bool {
+	end := strings.IndexAny(rest, "{};")
+	return end >= 0 && rest[end] == '{'
 }
 
 func isLegacyVendorPrefixProp(prop string) bool {
@@ -159,21 +166,21 @@ func scanCSSFile(repo *RepoContext, f SourceFile, rulePrefix string, out []Findi
 	var (
 		seenMissing map[string]bool
 
-		braceDepth          int
-		inFontFace          bool
-		fontFaceDepth       int
-		fontFaceLine        int
-		fontFaceHasDisplay  bool
-		inKeyframes         bool
-		keyframesDepth      int
-		pendingFontFace     bool
-		pendingKeyframes    bool
-		hasKeyframes        bool
-		keyframesFirstLine  int
-		hasReducedMotion    bool
-		atStmtStart         = true // true after start of file, '{', ';', or '}'
-		inDeclValue         bool   // true after property ':' until ';', '}', or '{'
-		curProp             string
+		braceDepth         int
+		inFontFace         bool
+		fontFaceDepth      int
+		fontFaceLine       int
+		fontFaceHasDisplay bool
+		inKeyframes        bool
+		keyframesDepth     int
+		pendingFontFace    bool
+		pendingKeyframes   bool
+		hasKeyframes       bool
+		keyframesFirstLine int
+		hasReducedMotion   bool
+		atStmtStart        = true // true after start of file, '{', ';', or '}'
+		inDeclValue        bool   // true after property ':' until ';', '}', or '{'
+		curProp            string
 
 		reportedVendorPrefix    bool
 		reportedImport          bool
@@ -217,6 +224,13 @@ func scanCSSFile(repo *RepoContext, f SourceFile, rulePrefix string, out []Findi
 				break
 			}
 			i = i + 2 + end + 2
+			continue
+		}
+
+		// Escaped character outside strings, e.g. the quotes in .before\:content-\[\'\'\]
+		if b == '\\' {
+			atStmtStart = false
+			i += 2
 			continue
 		}
 
@@ -393,7 +407,7 @@ func scanCSSFile(repo *RepoContext, f SourceFile, rulePrefix string, out []Findi
 				j++
 			}
 			hexLen := j - (i + 1)
-			if (hexLen == 5 || hexLen == 7) && (j == n || !isCSSIdentByte[s[j]]) {
+			if (hexLen == 5 || hexLen == 7) && (j == n || !isCSSIdentByte[s[j]]) && !isCSSSelectorTail(s[j:]) {
 				reportedInvalidHex = true
 				out = append(out, Finding{
 					Rule:     "css/no-invalid-hex",
@@ -507,7 +521,11 @@ func scanCSSFile(repo *RepoContext, f SourceFile, rulePrefix string, out []Findi
 					trimmed = trimmed[1 : len(trimmed)-1]
 				}
 				if !reportedExternalCDN && ruleEnabled("css/no-external-cdn", rulePrefix) {
-					if matched, off := findBannedCDNURL(trimmed); matched != "" {
+					cdnURL := trimmed
+					if strings.HasPrefix(cdnURL, "//") {
+						cdnURL = "https:" + cdnURL
+					}
+					if matched, off := findBannedCDNURL(cdnURL); matched != "" {
 						reportedExternalCDN = true
 						out = append(out, Finding{
 							Rule:     "css/no-external-cdn",

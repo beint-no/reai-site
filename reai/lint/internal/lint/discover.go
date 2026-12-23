@@ -350,7 +350,13 @@ func discoverRepoAt(abs string, sub SubmoduleInfo) *RepoContext {
 				return filepath.SkipDir
 			}
 			switch d.Name() {
-			case ".git", "node_modules", ".wrangler", ".cloudflare", ".lyn", "dist", "build", ".idea", "coverage":
+			case "dist", "build", "coverage":
+				// Generated output is not linted, but under public/ it is still deployed and linkable.
+				if rel, err := filepath.Rel(abs, p); err == nil {
+					repo.addPublicFiles(abs, filepath.ToSlash(rel))
+				}
+				return filepath.SkipDir
+			case ".git", "node_modules", ".wrangler", ".cloudflare", ".lyn", ".idea":
 				return filepath.SkipDir
 			}
 			return nil
@@ -497,11 +503,36 @@ func discoverRepoAt(abs string, sub SubmoduleInfo) *RepoContext {
 	sort.Slice(repo.HeadersFiles, func(i, j int) bool { return repo.HeadersFiles[i].RelPath < repo.HeadersFiles[j].RelPath })
 	sort.Slice(repo.PublicJSONFiles, func(i, j int) bool { return repo.PublicJSONFiles[i].RelPath < repo.PublicJSONFiles[j].RelPath })
 	sort.Slice(repo.PublicSVGFiles, func(i, j int) bool { return repo.PublicSVGFiles[i].RelPath < repo.PublicSVGFiles[j].RelPath })
-	sort.Slice(repo.OversizedPublicFiles, func(i, j int) bool { return repo.OversizedPublicFiles[i].RelPath < repo.OversizedPublicFiles[j].RelPath })
+	sort.Slice(repo.OversizedPublicFiles, func(i, j int) bool {
+		return repo.OversizedPublicFiles[i].RelPath < repo.OversizedPublicFiles[j].RelPath
+	})
 	sort.Slice(repo.PublicAssets, func(i, j int) bool { return repo.PublicAssets[i].RelPath < repo.PublicAssets[j].RelPath })
 	repo.Finalize()
 
 	return repo
+}
+
+// addPublicFiles records the files under dir as existing web paths without linting them.
+func (repo *RepoContext) addPublicFiles(abs, dir string) {
+	if _, inPublic := publicRootOf(dir); !inPublic {
+		return
+	}
+	_ = filepath.WalkDir(filepath.Join(abs, filepath.FromSlash(dir)), func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return nil
+		}
+		rel, err := filepath.Rel(abs, p)
+		if err != nil {
+			return nil
+		}
+		if pubRoot, webPath, ok := splitPublicPath(filepath.ToSlash(rel)); ok {
+			if repo.PublicFiles[pubRoot] == nil {
+				repo.PublicFiles[pubRoot] = map[string]bool{}
+			}
+			repo.PublicFiles[pubRoot][webPath] = true
+		}
+		return nil
+	})
 }
 
 func isTrackedAssetExt(ext string) bool {
@@ -594,6 +625,22 @@ func parsePackageJSON(rel string, data []byte) *PackageJSON {
 	return pkg
 }
 
+// varStrings flattens wrangler vars, which may be text or any JSON value, to strings.
+func varStrings(vars map[string]jsontext.Value) map[string]string {
+	if vars == nil {
+		return nil
+	}
+	out := make(map[string]string, len(vars))
+	for key, value := range vars {
+		var text string
+		if jsonv2.Unmarshal(value, &text) != nil {
+			text = string(value)
+		}
+		out[key] = text
+	}
+	return out
+}
+
 func parseWranglerJSONC(rel, abs string, data []byte) WranglerConfig {
 	cfg := WranglerConfig{
 		RelPath:    rel,
@@ -605,22 +652,22 @@ func parseWranglerJSONC(rel, abs string, data []byte) WranglerConfig {
 	}
 
 	var raw struct {
-		Schema             string            `json:"$schema"`
-		Name               string            `json:"name"`
-		AccountID          string            `json:"account_id"`
-		Main               string            `json:"main"`
-		CompatibilityDate  string            `json:"compatibility_date"`
-		CompatibilityFlags []string          `json:"compatibility_flags"`
-		WorkersDev         *bool             `json:"workers_dev"`
-		Vars              map[string]string `json:"vars"`
-		Observability     *struct {
+		Schema             string                    `json:"$schema"`
+		Name               string                    `json:"name"`
+		AccountID          string                    `json:"account_id"`
+		Main               string                    `json:"main"`
+		CompatibilityDate  string                    `json:"compatibility_date"`
+		CompatibilityFlags []string                  `json:"compatibility_flags"`
+		WorkersDev         *bool                     `json:"workers_dev"`
+		Vars               map[string]jsontext.Value `json:"vars"`
+		Observability      *struct {
 			Enabled *bool `json:"enabled"`
 		} `json:"observability"`
 		Placement *struct {
 			Mode string `json:"mode"`
 		} `json:"placement"`
 		Previews *struct {
-			Vars map[string]string `json:"vars"`
+			Vars map[string]jsontext.Value `json:"vars"`
 		} `json:"previews"`
 		Assets *struct {
 			Directory        string         `json:"directory"`
@@ -658,7 +705,7 @@ func parseWranglerJSONC(rel, abs string, data []byte) WranglerConfig {
 	cfg.CompatibilityDate = raw.CompatibilityDate
 	cfg.CompatibilityFlags = raw.CompatibilityFlags
 	cfg.WorkersDev = raw.WorkersDev
-	cfg.Vars = raw.Vars
+	cfg.Vars = varStrings(raw.Vars)
 	if raw.Observability != nil && raw.Observability.Enabled != nil {
 		cfg.Observability = raw.Observability.Enabled
 	}
@@ -667,7 +714,7 @@ func parseWranglerJSONC(rel, abs string, data []byte) WranglerConfig {
 	}
 	if raw.Previews != nil {
 		cfg.HasPreviews = true
-		cfg.PreviewVars = raw.Previews.Vars
+		cfg.PreviewVars = varStrings(raw.Previews.Vars)
 	}
 	if raw.Assets != nil {
 		a := &WranglerAssets{

@@ -59,11 +59,9 @@ func checkJSLocalImports(repo *RepoContext, f SourceFile, dirCache map[string]ma
 		if exactExists(target) {
 			continue
 		}
-		// Allow extensionless imports only if .js/.mjs/.ts exists.
-		if filepath.Ext(target) == "" {
-			if exactExists(target+".js") || exactExists(target+".mjs") || exactExists(target+".ts") {
-				continue
-			}
+		// Allow extensionless imports (including dotted names like ./site.config) only if .js/.mjs/.ts exists.
+		if exactExists(target+".js") || exactExists(target+".mjs") || exactExists(target+".ts") {
+			continue
 		}
 		out = append(out, Finding{
 			Rule:     "js/local-import-exists",
@@ -194,6 +192,17 @@ func scanJSFile(repo *RepoContext, f SourceFile, rulePrefix string, out []Findin
 		}
 		j := skipSpaceASCII(str, idx+len("javascript"))
 		if j < len(str) && str[j] == ':' {
+			// Prose such as "Learn JavaScript: basics" is not a URL.
+			before := trimSpaceASCII(str[:idx])
+			if before != "" && !strings.ContainsRune("\"'`=(", rune(before[len(before)-1])) {
+				return
+			}
+			// A bare "javascript:" literal is a scheme check, unless code is appended to it.
+			if after := baseOffset + len(str); before == "" && j+1 == len(str) && after < n && s[after] != '$' {
+				if k := skipSpaceASCII(s, after+1); k == n || s[k] != '+' {
+					return
+				}
+			}
 			reportedUnsafeSink = true
 			out = append(out, Finding{
 				Rule:     "js/no-unsafe-sinks",
@@ -334,6 +343,7 @@ func scanJSFile(repo *RepoContext, f SourceFile, rulePrefix string, out []Findin
 			}
 			atLineStart = false
 			prevNonWS = q
+			prevWasKw = false
 			continue
 		}
 
@@ -341,7 +351,8 @@ func scanJSFile(repo *RepoContext, f SourceFile, rulePrefix string, out []Findin
 		if b == '`' {
 			i = scanTemplate(i + 1)
 			atLineStart = false
-			prevNonWS = '`'
+			prevNonWS = s[i-1] // '`' when closed, '{' at the start of an interpolation
+			prevWasKw = false
 			continue
 		}
 
@@ -362,7 +373,8 @@ func scanJSFile(repo *RepoContext, f SourceFile, rulePrefix string, out []Findin
 					tplDepth--
 					i = scanTemplate(i + 1)
 					atLineStart = false
-					prevNonWS = '`'
+					prevNonWS = s[i-1]
+					prevWasKw = false
 					continue
 				}
 			}
@@ -586,7 +598,7 @@ func scanJSFile(repo *RepoContext, f SourceFile, rulePrefix string, out []Findin
 					})
 				} else if !isToolScript && !dotBefore && ident == "confirm" && !reportedBlockingDialog && ruleEnabled("js/no-alert-confirm-prompt", rulePrefix) {
 					j := skipSpaceASCII(s, i)
-					if j < n && s[j] == '(' && !isMethodDefAfterParen(s, j) {
+					if j < n && s[j] == '(' && !isMethodDefAfterParen(s, j) && !bindsOwnDialogName(s, ident) {
 						reportedBlockingDialog = true
 						out = append(out, Finding{
 							Rule:     "js/no-alert-confirm-prompt",
@@ -636,7 +648,7 @@ func scanJSFile(repo *RepoContext, f SourceFile, rulePrefix string, out []Findin
 					}
 				} else if !isToolScript && !dotBefore && (ident == "alert" || ident == "prompt") && !reportedBlockingDialog && ruleEnabled("js/no-alert-confirm-prompt", rulePrefix) {
 					j := skipSpaceASCII(s, i)
-					if j < n && s[j] == '(' && !isMethodDefAfterParen(s, j) {
+					if j < n && s[j] == '(' && !isMethodDefAfterParen(s, j) && !bindsOwnDialogName(s, ident) {
 						reportedBlockingDialog = true
 						out = append(out, Finding{
 							Rule:     "js/no-alert-confirm-prompt",
@@ -819,7 +831,7 @@ func scanJSFile(repo *RepoContext, f SourceFile, rulePrefix string, out []Findin
 
 			atLineStart = false
 			prevNonWS = 'a'
-			prevWasKw = isRegexPrefixKeyword(ident)
+			prevWasKw = !dotBefore && isRegexPrefixKeyword(ident)
 			continue
 		}
 
@@ -827,6 +839,18 @@ func scanJSFile(repo *RepoContext, f SourceFile, rulePrefix string, out []Findin
 		prevNonWS = b
 		prevWasKw = false
 		i++
+		switch b {
+		case '+', '-':
+			if i > 1 && s[i-2] == b {
+				prevNonWS = ')' // after i++ or i--, '/' divides
+			}
+		case '#':
+			// Private class member (#confirm): never a global or a DOM API
+			for i < n && isIdentByte[s[i]] {
+				i++
+				prevNonWS = 'a'
+			}
+		}
 	}
 
 	return out
@@ -854,6 +878,13 @@ func isMethodDefAfterParen(s string, openParen int) bool {
 	depth := 0
 	for i := openParen; i < len(s); i++ {
 		switch s[i] {
+		case '"', '\'', '`':
+			q := s[i]
+			for i++; i < len(s) && s[i] != q; i++ {
+				if s[i] == '\\' {
+					i++
+				}
+			}
 		case '(':
 			depth++
 		case ')':
@@ -862,9 +893,23 @@ func isMethodDefAfterParen(s string, openParen int) bool {
 				j := skipSpaceASCII(s, i+1)
 				return j < len(s) && s[j] == '{'
 			}
-		case '\n':
-			return false
 		}
 	}
 	return false
+}
+
+var ownDialogBindingRe = map[string]*regexp.Regexp{
+	"alert":   ownBindingRe("alert"),
+	"confirm": ownBindingRe("confirm"),
+	"prompt":  ownBindingRe("prompt"),
+}
+
+func ownBindingRe(name string) *regexp.Regexp {
+	return regexp.MustCompile(`\b(?:function|const|let)\s+` + name + `\b|\b(?:import|const|let)\s*\{[^{}]*\b` + name + `\s*[,}]`)
+}
+
+// bindsOwnDialogName reports whether the file declares or imports its own alert/confirm/prompt,
+// so calling it does not open the blocking browser dialog.
+func bindsOwnDialogName(s, name string) bool {
+	return ownDialogBindingRe[name].MatchString(s)
 }

@@ -13,7 +13,7 @@ func makeSyntheticHTML(cards int) string {
 	for i := range cards {
 		fmt.Fprintf(&b, `<article class="card" id="prod-%d"><img src="/assets/p.avif" alt="Product %d" width="600" height="800"><h2>Product %d</h2><a href="/products/p-%d">View</a><button type="button" data-sku="sku-%d">Add</button></article>`, i, i, i, i, i)
 	}
-	b.WriteString(`</main><script>const data = { html: "<button>safe</button>" };</script></body></html>`)
+	b.WriteString(`</main><script nonce="bench">const data = { html: "<button>safe</button>" };</script></body></html>`)
 	return b.String()
 }
 
