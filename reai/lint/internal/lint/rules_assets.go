@@ -541,7 +541,7 @@ func assetRules() []Rule {
 						if line == "" || strings.HasPrefix(line, "#") {
 							continue
 						}
-						fields := strings.Fields(line)
+						fields := redirectFields(line)
 						if len(fields) < 2 || len(fields) > 3 {
 							out = append(out, Finding{
 								Rule:     "assets/valid-redirects",
@@ -616,7 +616,8 @@ func assetRules() []Rule {
 								})
 							}
 						}
-						if strings.Contains(src, "*") || strings.Contains(src, ":") {
+						// Wrangler counts every rule after the first dynamic one as dynamic.
+						if dynamicCount > 0 || isDynamicRedirectSource(src) {
 							dynamicCount++
 						} else {
 							staticCount++
@@ -639,7 +640,7 @@ func assetRules() []Rule {
 							Repo:     repo.Name,
 							File:     f.RelPath,
 							Message:  fmt.Sprintf("contains %d dynamic redirect rules (Cloudflare limit is 100)", dynamicCount),
-							Hint:     "reduce wildcard/placeholder rules to 100 or fewer",
+							Hint:     "move static rules above the first wildcard/placeholder rule (later ones count as dynamic) and keep 100 or fewer dynamic rules",
 						})
 					}
 				}
@@ -936,7 +937,7 @@ func assetRules() []Rule {
 		{
 			ID:          "wrangler/assets-limits",
 			Severity:    SeverityError,
-			Description: "Enforce Cloudflare Workers Static Assets hard limits (25 MiB/file, 20,000 files/dir, 1,000 chars/line in _redirects/_headers)",
+			Description: "Enforce Cloudflare Workers Static Assets hard limits (25 MiB/file, 20,000 files/dir, 1,000 chars/line in _redirects, 2,000 in _headers)",
 			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
 				var out []Finding
 				for _, a := range repo.OversizedPublicFiles {
@@ -961,20 +962,26 @@ func assetRules() []Rule {
 						})
 					}
 				}
-				for _, f := range append(append([]SourceFile(nil), repo.RedirectsFiles...), repo.HeadersFiles...) {
+				checkLineLength := func(f SourceFile, limit int, limitText string) {
 					for idx, raw := range strings.Split(f.Content, "\n") {
-						if len(raw) > 1000 {
+						if len(raw) > limit {
 							out = append(out, Finding{
 								Rule:     "wrangler/assets-limits",
 								Severity: SeverityError,
 								Repo:     repo.Name,
 								File:     f.RelPath,
 								Line:     idx + 1,
-								Message:  fmt.Sprintf("line is %d characters (exceeds Cloudflare's 1,000-character limit)", len(raw)),
-								Hint:     "shorten the rule line to 1,000 characters or fewer",
+								Message:  fmt.Sprintf("line is %d characters (exceeds Cloudflare's %s-character limit)", len(raw), limitText),
+								Hint:     fmt.Sprintf("shorten the rule line to %s characters or fewer", limitText),
 							})
 						}
 					}
+				}
+				for _, f := range repo.RedirectsFiles {
+					checkLineLength(f, 1000, "1,000")
+				}
+				for _, f := range repo.HeadersFiles {
+					checkLineLength(f, 2000, "2,000")
 				}
 				return out
 			},

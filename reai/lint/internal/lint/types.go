@@ -91,34 +91,34 @@ type WranglerD1Database struct {
 
 // WranglerConfig is a parsed wrangler*.jsonc file.
 type WranglerConfig struct {
-	RelPath           string
-	AbsPath           string
-	Raw               string
-	Name              string
-	AccountID         string
-	Main              string
+	RelPath            string
+	AbsPath            string
+	Raw                string
+	Name               string
+	AccountID          string
+	Main               string
 	Schema             string
 	CompatibilityDate  string
 	CompatibilityFlags []string
 	WorkersDev         *bool
-	Observability     *bool
-	Assets            *WranglerAssets
-	D1Databases       []WranglerD1Database
-	CronTriggers      []string
-	HasSendEmail      bool
-	HasKVNamespaces   bool
-	HasR2Buckets      bool
-	HasQueues         bool
-	Routes            []WranglerRoute
-	Vars              map[string]string
-	PreviewVars       map[string]string
-	HasPreviews       bool
-	PlacementMode     string
-	HasRateLimits     bool
-	IsTemplate        bool
-	IsLegacy          bool
-	IsAlias           bool
-	ParseErr          error
+	Observability      *bool
+	Assets             *WranglerAssets
+	D1Databases        []WranglerD1Database
+	CronTriggers       []string
+	HasSendEmail       bool
+	HasKVNamespaces    bool
+	HasR2Buckets       bool
+	HasQueues          bool
+	Routes             []WranglerRoute
+	Vars               map[string]string
+	PreviewVars        map[string]string
+	HasPreviews        bool
+	PlacementMode      string
+	HasRateLimits      bool
+	IsTemplate         bool
+	IsLegacy           bool
+	IsAlias            bool
+	ParseErr           error
 }
 
 // WranglerRoute represents a route or custom_domain entry in wrangler.jsonc.
@@ -166,22 +166,22 @@ type PublicAsset struct {
 
 // RepoContext contains all discovered metadata for one child repository.
 type RepoContext struct {
-	Name          string
-	Path          string
-	AbsPath       string
-	Kind          string
-	IsCustomer    bool
-	Initialized   bool
-	Package       *PackageJSON
-	Wranglers     []WranglerConfig
-	Workflows     []WorkflowFile
-	Dependabot    *SourceFile
-	WorkerSources []SourceFile
-	ClientSources []SourceFile
-	AgentsDocs    []SourceFile
-	FrontendHTML    []SourceFile
-	FrontendCSS     []SourceFile
-	FrontendJS      []SourceFile
+	Name                 string
+	Path                 string
+	AbsPath              string
+	Kind                 string
+	IsCustomer           bool
+	Initialized          bool
+	Package              *PackageJSON
+	Wranglers            []WranglerConfig
+	Workflows            []WorkflowFile
+	Dependabot           *SourceFile
+	WorkerSources        []SourceFile
+	ClientSources        []SourceFile
+	AgentsDocs           []SourceFile
+	FrontendHTML         []SourceFile
+	FrontendCSS          []SourceFile
+	FrontendJS           []SourceFile
 	RedirectsFiles       []SourceFile
 	HeadersFiles         []SourceFile
 	PublicJSONFiles      []SourceFile

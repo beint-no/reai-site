@@ -318,12 +318,12 @@ setTimeout(() => console.warn(msg, tpl), 10);
 			seen[f.Rule] = f.Line
 		}
 		want := map[string]int{
-			"js/no-ts-ignore":           2,
-			"js/no-unsafe-sinks":        3,
-			"js/no-implied-eval":        4,
+			"js/no-ts-ignore":            2,
+			"js/no-unsafe-sinks":         3,
+			"js/no-implied-eval":         4,
 			"js/no-alert-confirm-prompt": 5,
-			"js/no-proto-or-with":       6,
-			"js/no-console-log":         6,
+			"js/no-proto-or-with":        6,
+			"js/no-console-log":          6,
 		}
 		for rule, wantLine := range want {
 			if seen[rule] != wantLine {
@@ -759,5 +759,384 @@ func TestV216EvergreenRules(t *testing.T) {
 	}
 	if !hasRule("assets/headers-security", "'unsafe-eval'") || !hasRule("assets/headers-security", "Access-Control-Allow-Origin: *") {
 		t.Errorf("expected assets/headers-security for unsafe-eval & wildcard CORS, got: %+v", findings)
+	}
+}
+
+// Each case failed before its fix: want is part of the expected message, or empty when the code is valid.
+func TestScannerAndRuleCorrectness(t *testing.T) {
+	cases := []struct {
+		name, rule, want string
+		files            map[string]string
+	}{
+		{`escaped quotes in a Tailwind class do not open a string`, `css/`, ``, map[string]string{
+			`public/a.css`: `@media (min-width:40rem){.sm\:before\:content-\[\'\'\]:before{content:'';color:red}}
+`,
+		}},
+		{`single escaped quote in a selector`, `css/`, ``, map[string]string{
+			`public/a.css`: `@media print{.it\'s{content:''}}
+`,
+		}},
+		{`@property registers a custom property`, `css/`, ``, map[string]string{
+			`public/a.css`: `@property --angle{syntax:'<angle>';inherits:false;initial-value:0deg}
+.a{rotate:var(--angle)}
+`,
+		}},
+		{`nested selector with a hex-like id`, `css/`, ``, map[string]string{
+			`public/a.css`: `@media print{
+ a:hover #faded{color:red}
+}
+`,
+		}},
+		{`protocol-relative CDN url()`, `css/`, `fonts.gstatic.com`, map[string]string{
+			`public/a.css`: `@font-face{font-family:x;font-display:swap;src:url(//fonts.gstatic.com/x.woff2)}
+`,
+		}},
+		{`regex with a quote at the start of a template interpolation`, `js/`, ``, map[string]string{
+			`public/a.js`: "const a = `<p>${/\"/.test(x) ? 1 : 2}\n confirm (alert(1))</p>`;\n",
+		}},
+		{`code after an interpolated regex is scanned`, `js/`, `eval(`, map[string]string{
+			`public/a.js`: "const a = `${/\"/.test(x) ? 1 : 2}`; eval('1');\n",
+		}},
+		{`private #confirm() method`, `js/`, ``, map[string]string{
+			`public/a.js`: `class A{ #confirm(m){ return m } go(){ return this.#confirm('x') } }
+`,
+		}},
+		{`division after a property named like a keyword`, `js/`, `eval(`, map[string]string{
+			`public/a.js`: "const h = `${size.in / 2}px`; eval('1');\n",
+		}},
+		{`division after i++`, `js/`, `eval(`, map[string]string{
+			`public/a.js`: "const h = `${i++ / 2}px`; eval('1');\n",
+		}},
+		{`division after a returned string`, `js/`, `eval(`, map[string]string{
+			`public/a.js`: `const f = () => { return '9' / 2; }; eval('1');
+`,
+		}},
+		{`multi-line confirm() method definition`, `js/`, ``, map[string]string{
+			`public/a.js`: `const ui = {
+  confirm(
+    message,
+    options,
+  ) {
+    return show(message, options);
+  },
+};
+`,
+		}},
+		{`template text after a division is not code`, `js/`, ``, map[string]string{
+			`public/a.js`: "const h = `${size.in / 2}px\n alert(1)`;\n",
+		}},
+		{`javascript: scheme check`, `js/`, ``, map[string]string{
+			`public/a.js`: `export const safe = (u) => !u.startsWith('javascript:');
+`,
+		}},
+		{`javascript: URL built from code`, `js/`, `javascript:`, map[string]string{
+			`public/a.js`: `a.href = 'javascript:' + code;
+`,
+		}},
+		{`imported confirm() dialog`, `js/`, ``, map[string]string{
+			`public/a.js`: `import { confirm } from './b.js';
+if (await confirm('x')) go();
+`,
+			`public/b.js`: `export const confirm = async () => true;
+`,
+		}},
+		{`multi-line global confirm() call`, `js/`, `confirm(`, map[string]string{
+			`public/a.js`: `if (confirm(
+  'Slett (permanent?',
+)) {
+  go();
+}
+`,
+		}},
+		{`JavaScript: in prose`, `js/`, ``, map[string]string{
+			`public/a.js`: `const t = 'Lær JavaScript: en innføring';
+`,
+		}},
+		{`extensionless import with a dotted name`, `js/`, ``, map[string]string{
+			`src/worker.js`: `import c from './site.config';
+export default c;
+`,
+			`src/site.config.js`: `export default {};
+`,
+		}},
+		{`textarea contents are text`, `html/`, ``, map[string]string{
+			`public/index.html`: `<!doctype html>
+<html lang="nb"><head><meta charset="utf-8"><title>T</title><meta name="description" content="D"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body>
+<textarea aria-label="Embed"><a href="#"><img src="/x.avif"></a></textarea>
+</body></html>
+`,
+		}},
+		{`percent-encoded anchor`, `html/`, ``, map[string]string{
+			`public/index.html`: `<!doctype html>
+<html lang="nb"><head><meta charset="utf-8"><title>T</title><meta name="description" content="D"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body>
+<a href="#sp%C3%B8rsm%C3%A5l">x</a><h2 id="spørsmål">S</h2>
+</body></html>
+`,
+		}},
+		{`text fragment link`, `html/`, ``, map[string]string{
+			`public/index.html`: `<!doctype html>
+<html lang="nb"><head><meta charset="utf-8"><title>T</title><meta name="description" content="D"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body>
+<a href="#:~:text=x">x</a>
+</body></html>
+`,
+		}},
+		{`ids repeated across templates`, `html/`, ``, map[string]string{
+			`public/index.html`: `<!doctype html>
+<html lang="nb"><head><meta charset="utf-8"><title>T</title><meta name="description" content="D"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body>
+<template id="a"><p id="n">1</p></template><template id="b"><p id="n">2</p></template>
+</body></html>
+`,
+		}},
+		{`script data blocks do not execute`, `html/`, ``, map[string]string{
+			`public/index.html`: `<!doctype html>
+<html lang="nb"><head><meta charset="utf-8"><title>T</title><meta name="description" content="D"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body>
+<script type="text/x-template" id="t"><p>x</p></script><script type="text/plain">x</script>
+</body></html>
+`,
+		}},
+		{`obsolete script language`, `html/`, `language="javascript"`, map[string]string{
+			`public/index.html`: `<!doctype html>
+<html lang="nb"><head><meta charset="utf-8"><title>T</title><meta name="description" content="D"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body>
+<script language="javascript" src="/a.js"></script>
+</body></html>
+`,
+			`public/a.js`: `x;
+`,
+		}},
+		{`omitted </head>`, `html/`, ``, map[string]string{
+			`public/index.html`: `<!doctype html><html lang=nb><head><meta charset=utf-8><title>T</title><meta name=description content=D><meta name=viewport content=width=device-width><body><p>x</p><script src=/a.js></script>`,
+			`public/a.js`: `x;
+`,
+		}},
+		{`SVG title is not the page title`, `html/`, `missing a non-empty <title>`, map[string]string{
+			`public/index.html`: `<!doctype html>
+<html lang="nb"><head><meta charset="utf-8"><meta name="description" content="D"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body>
+<svg><title>Icon</title></svg>
+</body></html>
+`,
+		}},
+		{`/cdn-cgi/ image transformation`, `html/`, ``, map[string]string{
+			`public/index.html`: `<!doctype html>
+<html lang="nb"><head><meta charset="utf-8"><title>T</title><meta name="description" content="D"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body>
+<img src="/cdn-cgi/image/width=400,format=auto/a.avif" alt="" width="1" height="1">
+</body></html>
+`,
+			`public/a.avif`: `x`,
+		}},
+		{`percent-encoded asset paths`, `html/`, ``, map[string]string{
+			`public/index.html`: `<!doctype html>
+<html lang="nb"><head><meta charset="utf-8"><title>T</title><meta name="description" content="D"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body>
+<img src="/bl%C3%A5.avif" srcset="/bl%C3%A5.avif 2x" alt="" width="1" height="1">
+</body></html>
+`,
+			`public/blå.avif`: `x`,
+		}},
+		{`unquoted alt`, `html/`, ``, map[string]string{
+			`public/index.html`: `<!doctype html>
+<html lang="nb"><head><meta charset="utf-8"><title>T</title><meta name="description" content="D"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body>
+<a href=/><img src=/a.avif alt=Logo width=1 height=1></a>
+</body></html>
+`,
+			`public/a.avif`: `x`,
+		}},
+		{`</aside> does not close a link`, `html/`, ``, map[string]string{
+			`public/index.html`: `<!doctype html>
+<html lang="nb"><head><meta charset="utf-8"><title>T</title><meta name="description" content="D"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body>
+<a href="/"><aside><img src="/a.avif" alt="" width="1" height="1"></aside>Les mer</a>
+</body></html>
+`,
+			`public/a.avif`: `x`,
+		}},
+		{`plain link to a CDN host`, `html/`, ``, map[string]string{
+			`public/index.html`: `<!doctype html>
+<html lang="nb"><head><meta charset="utf-8"><title>T</title><meta name="description" content="D"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body>
+<a href="https://unpkg.com/">unpkg</a>
+</body></html>
+`,
+		}},
+		{`missing srcset candidate`, `html/`, `"/b.avif"`, map[string]string{
+			`public/index.html`: `<!doctype html>
+<html lang="nb"><head><meta charset="utf-8"><title>T</title><meta name="description" content="D"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body>
+<img src="/a.avif" srcset="/a.avif 1x, /b.avif 2x" alt="" width="1" height="1">
+</body></html>
+`,
+			`public/a.avif`: `x`,
+		}},
+		{`link covered by a placeholder redirect`, `html/`, ``, map[string]string{
+			`public/index.html`: `<!doctype html>
+<html lang="nb"><head><meta charset="utf-8"><title>T</title><meta name="description" content="D"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body>
+<a href="/blogg/hei">x</a>
+</body></html>
+`,
+			`public/_redirects`: `/blogg/:slug https://blogg.example.no/:slug 301
+`,
+		}},
+		{`trailing-slash redirect to the linked page`, `html/`, ``, map[string]string{
+			`public/index.html`: `<!doctype html>
+<html lang="nb"><head><meta charset="utf-8"><title>T</title><meta name="description" content="D"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body>
+<a href="/kontakt">x</a>
+</body></html>
+`,
+			`public/kontakt.html`: `<!doctype html>
+<html lang="nb"><head><meta charset="utf-8"><title>T</title><meta name="description" content="D"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body>
+<p>x</p>
+</body></html>
+`,
+			`public/_redirects`: `/kontakt/ /kontakt 301
+`,
+		}},
+		{`percent-encoded page link`, `html/`, ``, map[string]string{
+			`public/index.html`: `<!doctype html>
+<html lang="nb"><head><meta charset="utf-8"><title>T</title><meta name="description" content="D"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body>
+<a href="/sm%C3%B8r">x</a>
+</body></html>
+`,
+			`public/smør.html`: `<!doctype html>
+<html lang="nb"><head><meta charset="utf-8"><title>T</title><meta name="description" content="D"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body>
+<p>x</p>
+</body></html>
+`,
+		}},
+		{`file under public/build`, `html/`, ``, map[string]string{
+			`public/index.html`: `<!doctype html>
+<html lang="nb"><head><meta charset="utf-8"><title>T</title><meta name="description" content="D"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body>
+<script type="module" src="/build/a.js"></script>
+</body></html>
+`,
+			`public/build/a.js`: `x;
+`,
+		}},
+		{`trailing redirect comment`, `assets/`, ``, map[string]string{
+			`public/_redirects`: `/a /b 301 # flyttet i 2025
+`,
+		}},
+		{`static redirects after a dynamic one count as dynamic`, `assets/`, `121 dynamic redirect rules`, map[string]string{
+			`public/_redirects`: "/s/* /b/:splat 301\n" + strings.Repeat("/a /b 301\n", 120),
+		}},
+		{`1,500-character _headers line`, `wrangler/`, ``, map[string]string{
+			`public/_headers`: "/*\n  Content-Security-Policy: " + strings.Repeat("x", 1500) + "\n",
+		}},
+		{`JSON values in vars`, `wrangler/`, ``, map[string]string{
+			`wrangler.jsonc`: `{"name": "x", "main": "src/worker.js", "compatibility_date": "2026-12-16", "observability": {"enabled": true}, "$schema": "https://x", "vars": {"LIMITS": {"max": 3}, "DEBUG": false}}`,
+			`src/worker.js`: `export default {};
+`,
+		}},
+		{`Node.js compatibility on by default`, `worker/node`, ``, map[string]string{
+			`wrangler.jsonc`: `{"name": "x", "main": "src/worker.js", "compatibility_date": "2026-12-16", "observability": {"enabled": true}}`,
+			`src/worker.js`: `import { createHash } from 'node:crypto';
+export default {};
+`,
+		}},
+		{`scheduled shorthand export`, `wrangler/valid-cron`, ``, map[string]string{
+			`wrangler.jsonc`: `{"name": "x", "main": "src/worker.js", "compatibility_date": "2026-12-16", "observability": {"enabled": true}, "triggers": {"crons": ["0 6 * * *"]}}`,
+			`src/worker.js`: `const scheduled = async (c, env) => {};
+export default { fetch, scheduled };
+`,
+		}},
+		{`inline push branches`, `ci/manual`, ``, map[string]string{
+			`.github/workflows/d.yml`: `on:
+  push: { branches: [main] }
+  workflow_dispatch:
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo
+`,
+		}},
+		{`block-list triggers`, `ci/manual`, `"push"`, map[string]string{
+			`.github/workflows/d.yml`: `on:
+  - push
+  - workflow_dispatch
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo
+`,
+		}},
+		{`trigger with a trailing comment`, `ci/manual`, `"push"`, map[string]string{
+			`.github/workflows/d.yml`: `on: push # deploy
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo
+`,
+		}},
+		{`single-quoted 'on' key`, `ci/manual`, `"pull_request"`, map[string]string{
+			`.github/workflows/d.yml`: `'on':
+  pull_request:
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo
+`,
+		}},
+		{`wrangler version followed by shell syntax`, `ci/pinned-wr`, ``, map[string]string{
+			`.github/workflows/d.yml`: `on: workflow_dispatch
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo
+      - run: npx wrangler@4.176.0; echo $(npx wrangler@4.176.0)
+`,
+		}},
+		{`.catch() on the next line`, `worker/no-unh`, ``, map[string]string{
+			`src/worker.js`: `export async function f(request){
+  return request.json()
+    .catch(() => null);
+}
+`,
+		}},
+		{`request.json() in comments`, `worker/no-unh`, ``, map[string]string{
+			`src/worker.js`: `/**
+ * Like request.json() but bounded.
+ */
+// request.json() throws on bad input
+export const a = 1;
+`,
+		}},
+		{`signal after a long fetch body`, `worker/ext`, ``, map[string]string{
+			`src/worker.js`: `export const f = () => fetch('https://api.example.no/v1', {
+  method: 'POST',
+  body: JSON.stringify({ a: '` + strings.Repeat("x", 330) + `' }),
+  signal: AbortSignal.timeout(8000),
+});
+`,
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			for rel, content := range tc.files {
+				p := filepath.Join(dir, filepath.FromSlash(rel))
+				if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			hub, err := DiscoverSingleRepo(dir, DefaultPolicy())
+			if err != nil {
+				t.Fatal(err)
+			}
+			findings := Run(hub, Options{RulePrefix: tc.rule})
+			if tc.want == "" {
+				if len(findings) != 0 {
+					t.Fatalf("unexpected findings: %+v", findings)
+				}
+				return
+			}
+			for _, f := range findings {
+				if strings.Contains(f.Message, tc.want) {
+					return
+				}
+			}
+			t.Fatalf("expected a finding containing %q, got %+v", tc.want, findings)
+		})
 	}
 }

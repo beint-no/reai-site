@@ -12,7 +12,7 @@ var (
 	d1UUIDRe            = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 	d1MigrationPrefixRe = regexp.MustCompile(`^(\d+)_.*\.sql$`)
 	cronFieldRe         = regexp.MustCompile(`^[0-9A-Za-z*/,\-?#LW]+$`)
-	scheduledHandlerRe  = regexp.MustCompile(`\bscheduled\s*\(`)
+	scheduledHandlerRe  = regexp.MustCompile(`\bscheduled\s*(?:[(:,}]|=[^=])`)
 )
 
 func isSecretVarName(key string) bool {

@@ -3,44 +3,63 @@ package lint
 import (
 	"fmt"
 	"regexp"
+	"slices"
+	"sort"
 	"strings"
 )
 
 var (
-	emptyCatchRe       = regexp.MustCompile(`\bcatch\s*(\([^)]*\))?\s*\{\s*\}`)
-	waitUntilRefreshRe = regexp.MustCompile(`waitUntil\(\s*refreshStorefront\([^)]*\)\s*\)`)
-	internalPricingRe  = regexp.MustCompile(`(?i)internal commercial context:|setup quote`)
-	staleWranglerDocRe  = regexp.MustCompile(`wrangler@4\.(\d+)\.(\d+)`)
-	sharedCacheHostRe     = regexp.MustCompile(`reai-(?:starter|demo)-cache\.invalid`)
-	directSiteAPIFetch    = regexp.MustCompile(`fetch\s*\([^)]*/site/v1/`)
-	directPublicAPIFetch  = regexp.MustCompile(`fetch\s*\([^)]*(?:app\.reai\.no/api/|["']/api/["']\s*\+)`)
-	externalHTTPSFetchRe  = regexp.MustCompile(`\bfetch\s*\(\s*["'` + "`" + `]https://`)
-	leakedSecretTokenRe   = regexp.MustCompile(`(?:reai_site|site_live|site_preview)_[A-Za-z0-9_-]{16,}|-----BEGIN [A-Z ]*PRIVATE KEY-----`)
-	browserSecretRefRe    = regexp.MustCompile(`\b(?:REAI_API_TOKEN|REAI_SITE_CREDENTIAL|REAI_SITE_TOKEN|ADMIN_TOKEN|REAI_WEBHOOK_SECRET|TURNSTILE_SECRET_KEY|APP_SESSION_SECRET|REAI_USER_API_TOKEN)\b|https://app\.reai\.no/api/`)
-	rawSecretCompareRe    = regexp.MustCompile(`(?:env\??\.(?:[A-Z0-9_]*(?:TOKEN|SECRET|API_KEY|PASSWORD)[A-Z0-9_]*)|env\??\[["'][A-Z0-9_]*(?:TOKEN|SECRET|API_KEY|PASSWORD)[A-Z0-9_]*["']\])\s*[!=]==?\s*([^;\n),&|]+)|([^;\n(,&|]+)\s*[!=]==?\s*(?:env\??\.(?:[A-Z0-9_]*(?:TOKEN|SECRET|API_KEY|PASSWORD)[A-Z0-9_]*)|env\??\[["'][A-Z0-9_]*(?:TOKEN|SECRET|API_KEY|PASSWORD)[A-Z0-9_]*["']\])`)
-	safeEmptyCompareRe    = regexp.MustCompile(`^\s*(?:""|''|` + "``" + `|null|undefined|false|true|0|"string"|'string'|"undefined"|'undefined')\s*$`)
-	d1PrepareTemplateRe   = regexp.MustCompile(`\.(?:prepare|exec)\s*\(\s*` + "`" + `([^` + "`" + `]+)` + "`")
-	d1QuotedInterpRe      = regexp.MustCompile(`['"][^'"]*\$\{[^}]+\}[^'"]*['"]`)
-	d1UntrustedInterpRe   = regexp.MustCompile(`\$\{[^}]*(?:\b(?:request|req|url|searchParams|params|body|form|input|query)\b)[^}]*\}`)
-	openRedirectCallRe    = regexp.MustCompile(`Response\.redirect\s*\(\s*(?:[a-zA-Z_$][\w$]*\.)?searchParams\.get\s*\(|["']Location["']\s*[,:]\s*(?:[a-zA-Z_$][\w$]*\.)?searchParams\.get\s*\(`)
-	mathRandomSecLineRe   = regexp.MustCompile(`(?i)\b(?:token|secret|nonce|session|csrf|code|otp|key|password|salt|state|signature)\w*\b[^\n]*Math\.random\s*\(`)
-	insecureCookieLineRe  = regexp.MustCompile(`(?i)["'` + "`" + `][^"'` + "`" + `\n]*(?:session|auth|token|admin)[a-z0-9_-]*=[^"'` + "`" + `\n]*["'` + "`" + `]`)
-	weakHashDigestRe      = regexp.MustCompile(`(?i)crypto\.subtle\.digest\s*\(\s*(?:["'](?:md5|sha-?1)["']|\{\s*name\s*:\s*["'](?:md5|sha-?1)["']\s*\})`)
-	publicCacheControlRe  = regexp.MustCompile(`(?i)["']cache-control["']\s*[,:]\s*["'][^"'\n]*\bpublic\b`)
-	cachedPublicAPIRe     = regexp.MustCompile(`(?i)caches\.default\.put\s*\([^)]*(?:/api/|invoice|subscription|customer)`)
-	errorStackLeakRe      = regexp.MustCompile(`\b(?:error|err)\.stack\b`)
-	nodeOnlyFSImportRe    = regexp.MustCompile(`from\s+["'](?:node:)?(?:fs|child_process)["']`)
-	nodeBuiltinImportRe   = regexp.MustCompile(`from\s+["']node:([a-zA-Z0-9_/-]+)["']`)
-	cachedAvailabilityRe  = regexp.MustCompile(`(?i)caches\.default\.put\s*\([^)]*availabilit`)
-	secretInQueryRe       = regexp.MustCompile(`(?i)[?&](?:api_key|apikey|client_secret|reai_api_token|reai_site_credential)=`)
-	requestJsonCallRe     = regexp.MustCompile(`\brequest\.json\s*\(`)
-	dataUriIconLinkRe     = regexp.MustCompile(`(?i)<link\b[^>]*(?:\brel\s*=\s*["'][^"']*\bicon\b[^"']*["'][^>]*\bhref\s*=\s*["']data:|\bhref\s*=\s*["']data:[^"']*["'][^>]*\brel\s*=\s*["'][^"']*\bicon\b)`)
-	cspImgSrcDirectiveRe  = regexp.MustCompile(`(?i)\bimg-src\s+([^;"` + "`" + `\n]+)`)
-	noReferrerPolicyRe    = regexp.MustCompile(`(?i)(?:["']referrer-policy["']\s*[,:]|\breferrerPolicy\s*:)\s*["']no-referrer["']`)
-	turnstileVerifyRe     = regexp.MustCompile(`\b(?:verifyturnstiletoken|humancheckfailed)\s*\(|/turnstile/v0/siteverify\b`)
-	originHeaderCheckRe   = regexp.MustCompile(`(?i)\.headers\.get\s*\(\s*["']origin["']\s*\)`)
-	htmlPostFormRe        = regexp.MustCompile(`(?i)<form\b[^>]*\bmethod\s*=\s*["']?post\b`)
+	emptyCatchRe         = regexp.MustCompile(`\bcatch\s*(\([^)]*\))?\s*\{\s*\}`)
+	waitUntilRefreshRe   = regexp.MustCompile(`waitUntil\(\s*refreshStorefront\([^)]*\)\s*\)`)
+	internalPricingRe    = regexp.MustCompile(`(?i)internal commercial context:|setup quote`)
+	staleWranglerDocRe   = regexp.MustCompile(`wrangler@4\.(\d+)\.(\d+)`)
+	sharedCacheHostRe    = regexp.MustCompile(`reai-(?:starter|demo)-cache\.invalid`)
+	directSiteAPIFetch   = regexp.MustCompile(`fetch\s*\([^)]*/site/v1/`)
+	directPublicAPIFetch = regexp.MustCompile(`fetch\s*\([^)]*(?:app\.reai\.no/api/|["']/api/["']\s*\+)`)
+	externalHTTPSFetchRe = regexp.MustCompile(`\bfetch\s*\(\s*["'` + "`" + `]https://`)
+	leakedSecretTokenRe  = regexp.MustCompile(`(?:reai_site|site_live|site_preview)_[A-Za-z0-9_-]{16,}|-----BEGIN [A-Z ]*PRIVATE KEY-----`)
+	browserSecretRefRe   = regexp.MustCompile(`\b(?:REAI_API_TOKEN|REAI_SITE_CREDENTIAL|REAI_SITE_TOKEN|ADMIN_TOKEN|REAI_WEBHOOK_SECRET|TURNSTILE_SECRET_KEY|APP_SESSION_SECRET|REAI_USER_API_TOKEN)\b|https://app\.reai\.no/api/`)
+	rawSecretCompareRe   = regexp.MustCompile(`(?:env\??\.(?:[A-Z0-9_]*(?:TOKEN|SECRET|API_KEY|PASSWORD)[A-Z0-9_]*)|env\??\[["'][A-Z0-9_]*(?:TOKEN|SECRET|API_KEY|PASSWORD)[A-Z0-9_]*["']\])\s*[!=]==?\s*([^;\n),&|]+)|([^;\n(,&|]+)\s*[!=]==?\s*(?:env\??\.(?:[A-Z0-9_]*(?:TOKEN|SECRET|API_KEY|PASSWORD)[A-Z0-9_]*)|env\??\[["'][A-Z0-9_]*(?:TOKEN|SECRET|API_KEY|PASSWORD)[A-Z0-9_]*["']\])`)
+	safeEmptyCompareRe   = regexp.MustCompile(`^\s*(?:""|''|` + "``" + `|null|undefined|false|true|0|"string"|'string'|"undefined"|'undefined')\s*$`)
+	d1PrepareTemplateRe  = regexp.MustCompile(`\.(?:prepare|exec)\s*\(\s*` + "`" + `([^` + "`" + `]+)` + "`")
+	d1QuotedInterpRe     = regexp.MustCompile(`['"][^'"]*\$\{[^}]+\}[^'"]*['"]`)
+	d1UntrustedInterpRe  = regexp.MustCompile(`\$\{[^}]*(?:\b(?:request|req|url|searchParams|params|body|form|input|query)\b)[^}]*\}`)
+	openRedirectCallRe   = regexp.MustCompile(`Response\.redirect\s*\(\s*(?:[a-zA-Z_$][\w$]*\.)?searchParams\.get\s*\(|["']Location["']\s*[,:]\s*(?:[a-zA-Z_$][\w$]*\.)?searchParams\.get\s*\(`)
+	mathRandomSecLineRe  = regexp.MustCompile(`(?i)\b(?:token|secret|nonce|session|csrf|code|otp|key|password|salt|state|signature)\w*\b[^\n]*Math\.random\s*\(`)
+	insecureCookieLineRe = regexp.MustCompile(`(?i)["'` + "`" + `][^"'` + "`" + `\n]*(?:session|auth|token|admin)[a-z0-9_-]*=[^"'` + "`" + `\n]*["'` + "`" + `]`)
+	weakHashDigestRe     = regexp.MustCompile(`(?i)crypto\.subtle\.digest\s*\(\s*(?:["'](?:md5|sha-?1)["']|\{\s*name\s*:\s*["'](?:md5|sha-?1)["']\s*\})`)
+	publicCacheControlRe = regexp.MustCompile(`(?i)["']cache-control["']\s*[,:]\s*["'][^"'\n]*\bpublic\b`)
+	cachedPublicAPIRe    = regexp.MustCompile(`(?i)caches\.default\.put\s*\([^)]*(?:/api/|invoice|subscription|customer)`)
+	errorStackLeakRe     = regexp.MustCompile(`\b(?:error|err)\.stack\b`)
+	nodeOnlyFSImportRe   = regexp.MustCompile(`from\s+["'](?:node:)?(?:fs|child_process)["']`)
+	nodeBuiltinImportRe  = regexp.MustCompile(`from\s+["']node:([a-zA-Z0-9_/-]+)["']`)
+	cachedAvailabilityRe = regexp.MustCompile(`(?i)caches\.default\.put\s*\([^)]*availabilit`)
+	secretInQueryRe      = regexp.MustCompile(`(?i)[?&](?:api_key|apikey|client_secret|reai_api_token|reai_site_credential)=`)
+	requestJsonCallRe    = regexp.MustCompile(`\brequest\.json\s*\(`)
+	dataUriIconLinkRe    = regexp.MustCompile(`(?i)<link\b[^>]*(?:\brel\s*=\s*["'][^"']*\bicon\b[^"']*["'][^>]*\bhref\s*=\s*["']data:|\bhref\s*=\s*["']data:[^"']*["'][^>]*\brel\s*=\s*["'][^"']*\bicon\b)`)
+	cspImgSrcDirectiveRe = regexp.MustCompile(`(?i)\bimg-src\s+([^;"` + "`" + `\n]+)`)
+	noReferrerPolicyRe   = regexp.MustCompile(`(?i)(?:["']referrer-policy["']\s*[,:]|\breferrerPolicy\s*:)\s*["']no-referrer["']`)
+	turnstileVerifyRe    = regexp.MustCompile(`\b(?:verifyturnstiletoken|humancheckfailed)\s*\(|/turnstile/v0/siteverify\b`)
+	originHeaderCheckRe  = regexp.MustCompile(`(?i)\.headers\.get\s*\(\s*["']origin["']\s*\)`)
+	htmlPostFormRe       = regexp.MustCompile(`(?i)<form\b[^>]*\bmethod\s*=\s*["']?post\b`)
 )
+
+// callEnd returns the offset after the parenthesis closing the call that starts at start.
+func callEnd(s string, start int) int {
+	depth := 0
+	for i := start; i < len(s); i++ {
+		switch s[i] {
+		case '(':
+			depth++
+		case ')':
+			depth--
+			if depth == 0 {
+				return i + 1
+			}
+		}
+	}
+	return len(s)
+}
 
 func activeMainWranglers(repo *RepoContext) []WranglerConfig {
 	var out []WranglerConfig
@@ -187,6 +206,7 @@ func workerRules() []Rule {
 				if len(dualDomains) == 0 {
 					return nil
 				}
+				sort.Strings(dualDomains)
 				code := repo.SiteWorkerCodeLower()
 				hasRedirect := strings.Contains(code, "www.") ||
 					strings.Contains(code, "canonicalhost") ||
@@ -547,7 +567,7 @@ func workerRules() []Rule {
 						continue
 					}
 					for _, loc := range externalHTTPSFetchRe.FindAllStringIndex(src.Content, -1) {
-						end := loc[0] + 320
+						end := max(loc[0]+320, callEnd(src.Content, loc[0]))
 						if end > len(src.Content) {
 							end = len(src.Content)
 						}
@@ -900,6 +920,14 @@ func workerRules() []Rule {
 					}
 					for _, loc := range requestJsonCallRe.FindAllStringIndex(f.Content, -1) {
 						start, end := loc[0], loc[1]
+						lineStart := strings.LastIndexByte(f.Content[:start], '\n') + 1
+						trimmedLine := strings.TrimSpace(f.Content[lineStart:start])
+						if strings.HasPrefix(trimmedLine, "//") || strings.HasPrefix(trimmedLine, "/*") || strings.HasPrefix(trimmedLine, "*") {
+							continue
+						}
+						if args, ok := strings.CutPrefix(strings.TrimSpace(f.Content[end:]), ")"); ok && strings.HasPrefix(strings.TrimSpace(args), ".catch(") {
+							continue
+						}
 						lineEnd := strings.IndexByte(f.Content[end:], '\n')
 						restLine := f.Content[end:]
 						if lineEnd >= 0 {
@@ -1030,7 +1058,7 @@ func workerRules() []Rule {
 		{
 			ID:          "worker/node-compat-flag",
 			Severity:    SeverityError,
-			Description: "Workers importing node:* built-in modules must enable nodejs_compat in wrangler.jsonc compatibility_flags",
+			Description: "Workers importing node:* built-in modules need Node.js compatibility (on by default from compatibility_date 2026-08-04, otherwise the nodejs_compat flag)",
 			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
 				active := activeMainWranglers(repo)
 				if len(active) == 0 {
@@ -1038,7 +1066,9 @@ func workerRules() []Rule {
 				}
 				var out []Finding
 				for _, w := range active {
-					hasCompat := false
+					// https://developers.cloudflare.com/workers/runtime-apis/nodejs/
+					hasCompat := w.CompatibilityDate >= "2026-08-04" &&
+						!(slices.Contains(w.CompatibilityFlags, "no_nodejs_compat") && slices.Contains(w.CompatibilityFlags, "no_nodejs_compat_v2"))
 					for _, flag := range w.CompatibilityFlags {
 						if flag == "nodejs_compat" || flag == "nodejs_compat_v2" {
 							hasCompat = true

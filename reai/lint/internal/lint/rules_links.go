@@ -5,12 +5,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"html"
 	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -76,6 +78,24 @@ func resolveInternalPageLink(fileRelPath, pubRoot, rawHref string) (resolved str
 	return resolved, isExplicitHTML, true
 }
 
+// redirectPlaceholderRe matches :placeholder segments in _redirects sources.
+var redirectPlaceholderRe = regexp.MustCompile(`:[A-Za-z]\w*`)
+
+func isDynamicRedirectSource(src string) bool {
+	return strings.Contains(src, "*") || redirectPlaceholderRe.MatchString(src)
+}
+
+// redirectFields splits a _redirects rule into fields without a trailing "# comment", like Wrangler does.
+func redirectFields(line string) []string {
+	fields := strings.Fields(line)
+	for i, field := range fields {
+		if i > 0 && strings.HasPrefix(field, "#") {
+			return fields[:i]
+		}
+	}
+	return fields
+}
+
 func loadPublicRedirects(repo *RepoContext, pubRoot string) []string {
 	if repo.AbsPath == "" || pubRoot == "" {
 		return nil
@@ -92,7 +112,7 @@ func loadPublicRedirects(repo *RepoContext, pubRoot string) []string {
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
-		fields := strings.Fields(line)
+		fields := redirectFields(line)
 		if len(fields) >= 2 && strings.HasPrefix(fields[0], "/") {
 			sources = append(sources, fields[0])
 		}
@@ -118,7 +138,7 @@ func loadStaticRedirectMap(repo *RepoContext, pubRoot string) map[string]string 
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
-		fields := strings.Fields(line)
+		fields := redirectFields(line)
 		if len(fields) < 2 || len(fields) > 3 {
 			continue
 		}
@@ -162,6 +182,13 @@ func staticInternalTargetExists(target string, pubFiles map[string]bool, redirec
 		}
 		if prefix, wild := strings.CutSuffix(r, "*"); wild && strings.HasPrefix(target, prefix) {
 			return true
+		}
+		if isDynamicRedirectSource(r) {
+			pattern := redirectPlaceholderRe.ReplaceAllString(regexp.QuoteMeta(r), `[^/]+`)
+			pattern = strings.ReplaceAll(pattern, `\*`, `.*`)
+			if ok, err := regexp.MatchString("^"+pattern+"$", target); err == nil && ok {
+				return true
+			}
 		}
 	}
 	return false
@@ -217,7 +244,7 @@ func collectExternalLinksFromHTML(repoName string, f SourceFile, uses map[string
 		}
 		tagName := s[tagStart:j]
 		isAnchor := len(tagName) == 1 && (tagName[0] == 'a' || tagName[0] == 'A')
-		isRawText := equalFoldASCII(tagName, "script") || equalFoldASCII(tagName, "style")
+		isRawText := equalFoldASCII(tagName, "script") || equalFoldASCII(tagName, "style") || equalFoldASCII(tagName, "textarea")
 
 		var href string
 		for j < n && s[j] != '>' {
@@ -261,7 +288,7 @@ func collectExternalLinksFromHTML(repoName string, f SourceFile, uses map[string
 				}
 			}
 			if isAnchor && equalFoldASCII(aName, "href") {
-				href = trimSpaceASCII(aVal)
+				href = trimSpaceASCII(html.UnescapeString(aVal))
 			}
 		}
 		if j < n && s[j] == '>' {

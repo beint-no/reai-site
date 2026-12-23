@@ -31,7 +31,7 @@ Key flags:
 ```sh
 go -C reai/lint test -race ./...
 go -C reai/lint test -bench=. -benchmem ./internal/lint
-go -C reai/lint test -fuzz=FuzzHTMLScanner -fuzztime=10s ./internal/lint
+go -C reai/lint test -fuzz=FuzzScanHTML -fuzztime=10s ./internal/lint
 
 # Build cross-platform release binaries + SHA256SUMS:
 npm run build:lint-release -- --version X.Y.Z

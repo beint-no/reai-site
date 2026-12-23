@@ -7,12 +7,13 @@ import (
 )
 
 var (
+	inlineBranchesRe = regexp.MustCompile(`^push:\s*\{.*\bbranches:\s*\[([^\]]*)\]`)
 	actionUsesRe     = regexp.MustCompile(`(?m)^\s*-?\s*uses:\s*([^\s#]+)`)
 	hexSHARe         = regexp.MustCompile(`^[0-9a-f]{40}$`)
-	wranglerAtRe     = regexp.MustCompile(`wrangler@([^\s'"` + "`" + `]+)`)
+	wranglerAtRe     = regexp.MustCompile(`wrangler@([^\s'"` + "`" + `;,()|&<>]+)`)
 	nodeVersionRe    = regexp.MustCompile(`(?m)^\s*node-version:\s*["']?([0-9.]+)`)
-	onInlineEventsRe = regexp.MustCompile(`(?m)^on:\s*\[([^\]]+)\]`)
-	onSingleEventRe  = regexp.MustCompile(`(?m)^on:\s*([a-zA-Z0-9_-]+)\s*$`)
+	onInlineEventsRe = regexp.MustCompile(`(?m)^(?:on|"on"|'on'):\s*\[([^\]]+)\]`)
+	onSingleEventRe  = regexp.MustCompile(`(?m)^(?:on|"on"|'on'):[ \t]*([a-zA-Z0-9_-]+)[ \t\r]*(?:#.*)?$`)
 )
 
 // Public customer repositories have free GitHub Actions minutes and may use
@@ -140,7 +141,7 @@ func ciRules() []Rule {
 				var out []Finding
 				for _, wf := range repo.Workflows {
 					for _, m := range wranglerAtRe.FindAllStringSubmatch(wf.Content, -1) {
-						ver := m[1]
+						ver := strings.TrimRight(m[1], ".")
 						if ver != hub.Policy.WranglerVersion {
 							out = append(out, Finding{
 								Rule:     "ci/pinned-wrangler",
@@ -232,12 +233,22 @@ func ciRules() []Rule {
 	}
 }
 
+// isWorkflowOnKey reports whether a comment-free or commented top-level line opens the `on:` block.
+func isWorkflowOnKey(line string) bool {
+	line, _, _ = strings.Cut(line, " #")
+	switch strings.TrimSpace(line) {
+	case "on:", `"on":`, "'on':":
+		return true
+	}
+	return false
+}
+
 func parseWorkflowTriggers(yaml string) []string {
 	if m := onInlineEventsRe.FindStringSubmatch(yaml); len(m) == 2 {
 		parts := strings.Split(m[1], ",")
 		var out []string
 		for _, p := range parts {
-			if t := strings.TrimSpace(p); t != "" {
+			if t := strings.Trim(strings.TrimSpace(p), "\"'"); t != "" {
 				out = append(out, t)
 			}
 		}
@@ -258,20 +269,23 @@ func parseWorkflowTriggers(yaml string) []string {
 		}
 		indent := len(raw) - len(strings.TrimLeft(raw, " "))
 		if !inOn {
-			if indent == 0 && (trimmed == "on:" || trimmed == `"on":`) {
+			if indent == 0 && isWorkflowOnKey(trimmed) {
 				inOn = true
 			}
 			continue
 		}
-		if indent == 0 {
+		if indent == 0 && !strings.HasPrefix(trimmed, "- ") {
 			break
 		}
 		if childIndent == -1 {
 			childIndent = indent
 		}
 		if indent == childIndent {
-			if key, _, ok := strings.Cut(trimmed, ":"); ok {
-				key = strings.TrimSpace(strings.TrimPrefix(key, "-"))
+			key, _, isMapping := strings.Cut(trimmed, ":")
+			item, isItem := strings.CutPrefix(key, "- ")
+			if isMapping || isItem {
+				item, _, _ = strings.Cut(item, " #")
+				key = strings.Trim(strings.TrimSpace(item), "\"'")
 				if key != "" {
 					triggers = append(triggers, key)
 				}
@@ -302,7 +316,7 @@ func isPushRestrictedToMain(yaml string) bool {
 		}
 		indent := len(raw) - len(strings.TrimLeft(raw, " "))
 		if !inOn {
-			if indent == 0 && (trimmed == "on:" || trimmed == `"on":`) {
+			if indent == 0 && isWorkflowOnKey(trimmed) {
 				inOn = true
 			}
 			continue
@@ -314,6 +328,10 @@ func isPushRestrictedToMain(yaml string) bool {
 			if trimmed == "push:" || strings.HasPrefix(trimmed, "push:") {
 				inPush = true
 				pushIndent = indent
+				if m := inlineBranchesRe.FindStringSubmatch(trimmed); m != nil {
+					branch := strings.Trim(strings.TrimSpace(m[1]), "\"'")
+					return branch == "main" || branch == "master"
+				}
 			}
 			continue
 		}
