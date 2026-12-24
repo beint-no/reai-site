@@ -16,8 +16,7 @@ var (
 	onSingleEventRe  = regexp.MustCompile(`(?m)^(?:on|"on"|'on'):[ \t]*([a-zA-Z0-9_-]+)[ \t\r]*(?:#.*)?$`)
 )
 
-// Public customer repositories have free GitHub Actions minutes and may use
-// automatic PR preview (pull_request_target) and deploy-on-merge (push) triggers.
+// Public customer repositories have free GitHub Actions minutes, so any trigger is fine.
 var publicAutoActionsRepos = map[string]bool{
 	"evensensolution-as-modchronos": true,
 	"new-movements":                 true,
@@ -40,12 +39,16 @@ func isPublicAutoActionsRepo(repo *RepoContext) bool {
 	return false
 }
 
+func callsSharedBuild(workflow string) bool {
+	return strings.Contains(workflow, "beint-no/reai-site/.github/workflows/build-storefront.yml@")
+}
+
 func ciRules() []Rule {
 	return []Rule{
 		{
 			ID:          "ci/manual-only",
 			Severity:    SeverityError,
-			Description: "Private customer-site GitHub Actions workflows must trigger only on main-branch push, workflow_dispatch, or repository_dispatch (no feature-branch push, pull_request, or schedule)",
+			Description: "Private customer-site GitHub Actions workflows must trigger only on main-branch push, workflow_dispatch, or repository_dispatch (no feature-branch push or schedule; pull_request only for the shared build that deploys previews)",
 			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
 				if !repo.IsCustomer || isPublicAutoActionsRepo(repo) {
 					return nil
@@ -58,6 +61,9 @@ func ciRules() []Rule {
 							continue
 						}
 						if t == "push" && isPushRestrictedToMain(wf.Content) {
+							continue
+						}
+						if t == "pull_request" && callsSharedBuild(wf.Content) {
 							continue
 						}
 						out = append(out, Finding{
@@ -80,7 +86,7 @@ func ciRules() []Rule {
 			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
 				var out []Finding
 				for _, wf := range repo.Workflows {
-					if !strings.Contains(wf.Content, "/online-store/deployment/request") {
+					if !callsSharedBuild(wf.Content) {
 						continue
 					}
 					triggers := parseWorkflowTriggers(wf.Content)

@@ -79,18 +79,6 @@ func wranglerRules() []Rule {
 							})
 						}
 					}
-					for k, v := range w.PreviewVars {
-						if isSecretVarName(k) && strings.TrimSpace(v) != "" {
-							out = append(out, Finding{
-								Rule:     "wrangler/no-hardcoded-secrets",
-								Severity: SeverityError,
-								Repo:     repo.Name,
-								File:     w.RelPath,
-								Message:  fmt.Sprintf("previews.vars.%s looks like a secret committed in wrangler config", k),
-								Hint:     fmt.Sprintf("remove %s from previews.vars and configure it via Cloudflare Worker secrets (`npx wrangler secret put %s`)", k, k),
-							})
-						}
-					}
 				}
 				return out
 			},
@@ -228,44 +216,6 @@ func wranglerRules() []Rule {
 								Hint:     `set "$schema": "https://unpkg.com/wrangler/config-schema.json" or point to an existing schema file`,
 							})
 						}
-					}
-				}
-				return out
-			},
-		},
-		{
-			ID:          "wrangler/previews-checkout-disabled",
-			Severity:    SeverityError,
-			Description: "Site API wrangler configs with previews.vars must disable checkout in preview environments",
-			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
-				if !repo.HasSiteAPI() {
-					return nil
-				}
-				var out []Finding
-				for _, w := range repo.Wranglers {
-					if w.ParseErr != nil || !w.HasPreviews || w.IsLegacy || w.IsAlias {
-						continue
-					}
-					if repo.SiteWorkerCode() != "" {
-						workerCode := repo.ActiveSiteWorkerCodeLower(w)
-						if !strings.Contains(workerCode, "createcheckoutsession") && !strings.Contains(workerCode, "/checkout") {
-							continue
-						}
-					}
-					disabled := strings.EqualFold(w.PreviewVars["CHECKOUT_ENABLED"], "false") ||
-						strings.EqualFold(w.PreviewVars["STOREFRONT_CHECKOUT_ENABLED"], "false") ||
-						strings.EqualFold(w.PreviewVars["DEMO_CHECKOUT_ENABLED"], "false") ||
-						strings.EqualFold(w.Vars["STOREFRONT_CHECKOUT_ENABLED"], "false") ||
-						strings.EqualFold(w.Vars["REAI_REVIEW_ONLY"], "true")
-					if !disabled {
-						out = append(out, Finding{
-							Rule:     "wrangler/previews-checkout-disabled",
-							Severity: SeverityError,
-							Repo:     repo.Name,
-							File:     w.RelPath,
-							Message:  "previews.vars does not disable checkout",
-							Hint:     `set "previews": { "vars": { "CHECKOUT_ENABLED": "false" } } in wrangler.jsonc so preview URLs can never create live orders`,
-						})
 					}
 				}
 				return out

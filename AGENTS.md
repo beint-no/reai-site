@@ -28,7 +28,7 @@ npm run export -- storefront /absolute/path/to/new-repo  # or: static | app
 - **Demo assets are not template assets**: demo photography in `demo/public/assets/` is demo-only and excluded from starter exports.
 - **Checkout safety**: live checkout on `nettbutikk.reai.no` uses real Adyen LIVE payments—never charge a real card or submit unpaid invoice orders to test UI. Return redirects never prove payment.
 - **GitHub Actions**: This repository uses manual dispatch. For a customer site, check its own `package.json` and workflows. See [deployment options](docs/cloudflare-deployment.md).
-- For a verified, low-risk SDK-only bump in a consumer repo, push directly to an up-to-date `main` where allowed. Run the consumer checks first. If a PR is needed, discard its Worker previews after merge and verify the active deployment is unchanged.
+- For a verified, low-risk SDK-only bump in a consumer repo, push directly to an up-to-date `main` where allowed. Run the consumer checks first.
 
 ## Guides
 

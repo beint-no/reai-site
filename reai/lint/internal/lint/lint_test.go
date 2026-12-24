@@ -97,8 +97,7 @@ func TestWorkerAndCIRulesCatchViolations(t *testing.T) {
 						CompatibilityDate: "2026-09-28",
 						WorkersDev:        &wdev,
 						Observability:     &obs,
-						HasPreviews:       true,
-						PreviewVars:       map[string]string{"REAI_BASE_URL": "https://app.reai.no", "CHECKOUT_ENABLED": "false"},
+						Vars:              map[string]string{"CHECKOUT_ENABLED": "false"},
 						Routes: []WranglerRoute{
 							{Pattern: "example.no", CustomDomain: true},
 							{Pattern: "www.example.no", CustomDomain: true},
@@ -857,15 +856,13 @@ func TestManagedStorefrontWorkflowAllowed(t *testing.T) {
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
   repository_dispatch:
     types: [storefront-build]
 jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
-      - uses: 'actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1'
+  deploy:
+    uses: beint-no/reai-site/.github/workflows/build-storefront.yml@c9cfa3f22dc350c80bcb0a79fcbba2e8015f5249
 `
 	hub := &HubContext{
 		Policy: DefaultPolicy(),
@@ -893,12 +890,21 @@ jobs:
 				RelPath: ".github/workflows/deploy.yml",
 				Content: "on:\n  push:\njobs: {}\n",
 			}},
+		}, {
+			Name:       "customer-bad-pull-request",
+			IsCustomer: true,
+			Workflows: []WorkflowFile{{
+				RelPath: ".github/workflows/checks.yml",
+				Content: "on:\n  pull_request:\njobs: {}\n",
+			}},
 		}},
 	}
 	for _, r := range ciRules() {
 		if r.ID == "ci/manual-only" {
-			if findings := r.RunRepo(badHub, badHub.Repos[0]); len(findings) == 0 {
-				t.Fatalf("expected ci/manual-only to reject unrestricted push on private repo")
+			for _, repo := range badHub.Repos {
+				if len(r.RunRepo(badHub, repo)) == 0 {
+					t.Fatalf("expected ci/manual-only to reject %s", repo.Name)
+				}
 			}
 		}
 	}
@@ -973,7 +979,7 @@ func TestV23BuildTimeLintRules(t *testing.T) {
 	write("AGENTS.md", "# Test\n")
 	write(".gitignore", "node_modules/\n.dev.vars\n.wrangler/\n")
 	write("wrangler.jsonc", `{"$schema":"https://unpkg.com/wrangler/config-schema.json","name":"test-v23","main":"src/worker.js","compatibility_date":"2026-12-16","observability":{"enabled":true},"routes":[{"pattern":"example.no","custom_domain":true}],"assets":{"directory":"./public","binding":"ASSETS","run_worker_first":true}}`)
-	write(".github/workflows/deploy.yml", "name: Build storefront\non:\n  workflow_dispatch:\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo /online-store/deployment/request\n")
+	write(".github/workflows/deploy.yml", "name: Build storefront\non:\n  workflow_dispatch:\njobs:\n  deploy:\n    uses: beint-no/reai-site/.github/workflows/build-storefront.yml@c9cfa3f22dc350c80bcb0a79fcbba2e8015f5249\n")
 	write("src/worker.js", `import { missing } from "./does-not-exist.js";
 export default {
   async fetch(request) {

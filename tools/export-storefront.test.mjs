@@ -69,7 +69,7 @@ test("exports a standalone site without a parent dependency or demo catalog", as
       enabled: true,
       traces: { enabled: true, head_sampling_rate: 0.1 },
     });
-    assert.equal(wrangler.previews?.vars?.CHECKOUT_ENABLED, "false");
+    assert.equal(wrangler.previews, undefined);
     assert.match(worker, /CHECKOUT_ENABLED/);
     assert.match(worker, /Disallow: \//);
     const dependabot = await readFile(
@@ -111,7 +111,7 @@ test("exports a standalone site without a parent dependency or demo catalog", as
   }
 });
 
-test("exports static and app templates cleanly with preview workflow, lockfile, tests, and passing lint", async () => {
+test("exports static and app templates cleanly with lockfile, tests, and passing lint", async () => {
   const parent = await mkdtemp(path.join(os.tmpdir(), "reai-templates-"));
   const lintDir = path.resolve(import.meta.dirname, "../reai/lint");
   try {
@@ -121,8 +121,6 @@ test("exports static and app templates cleanly with preview workflow, lockfile, 
       const worker = await readFile(path.join(dest, "src/worker.js"), "utf8");
       assert.doesNotMatch(worker, /\.\.\/\.\.\/reai/);
       assert.ok((await readFile(path.join(dest, "package-lock.json"), "utf8")).includes('"wrangler"'));
-      assert.ok((await readFile(path.join(dest, ".github/workflows/preview.yml"), "utf8")).length > 0);
-      assert.ok((await readFile(path.join(dest, ".github/preview/preview.mjs"), "utf8")).length > 0);
       assert.ok((await readFile(path.join(dest, "tools/lint.mjs"), "utf8")).length > 0);
       assert.ok((await readFile(path.join(dest, "tools/sync-sdk.mjs"), "utf8")).length > 0);
 
