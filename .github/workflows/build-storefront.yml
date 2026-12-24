@@ -1,0 +1,74 @@
+# Builds a ReAI-managed site and asks ReAI to put it live. Every managed site calls
+# this from its own .github/workflows/deploy.yml, so a change here reaches all of them.
+name: Build managed site
+
+on:
+  workflow_call:
+    inputs:
+      prepare:
+        description: Command that checks the site and generates files before bundling
+        type: string
+        default: node tools/lint.mjs
+      entrypoint:
+        type: string
+        default: src/worker.js
+      assets:
+        type: string
+        default: public
+      assets-config:
+        description: JSON with html_handling, not_found_handling and run_worker_first
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check and prepare
+        env:
+          PREPARE: ${{ inputs.prepare }}
+        run: bash -euo pipefail -c "$PREPARE"
+      - name: Build Worker and assets
+        env:
+          ENTRYPOINT: ${{ inputs.entrypoint }}
+          ASSETS: ${{ inputs.assets }}
+          ASSETS_CONFIG: ${{ inputs.assets-config }}
+          SKY_VERSION: v1.2.0
+          SKY_SHA256: a6717a0b67fbffc8aef71f557ed2c896d4e79a6c76bd1fa306dfee8586d51322
+        run: |
+          sky="$RUNNER_TEMP/sky" out="$RUNNER_TEMP/storefront"
+          curl -fsSL --retry 3 --retry-all-errors -o "$sky" "https://github.com/beint-no/sky/releases/download/$SKY_VERSION/sky-linux-amd64"
+          echo "$SKY_SHA256  $sky" | sha256sum --check --quiet
+          chmod +x "$sky"
+          "$sky" bundle "$ENTRYPOINT" --sourcemap --out "$out/worker/worker.js"
+          cp -R "$ASSETS" "$out/assets"
+          if [ -n "$ASSETS_CONFIG" ]; then jq -ce . <<< "$ASSETS_CONFIG" > "$out/assets-config.json"; fi
+          if [ -d migrations ]; then cp -R migrations "$out/migrations"; fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: storefront
+          path: ${{ runner.temp }}/storefront
+          if-no-files-found: error
+          retention-days: 7
+      - name: Request deployment
+        run: |
+          node --input-type=module <<'JS'
+          const tokenResponse = await fetch(process.env.ACTIONS_ID_TOKEN_REQUEST_URL + '&audience=reai-storefront', {
+            headers: { Authorization: 'Bearer ' + process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN }
+          });
+          if (!tokenResponse.ok) throw new Error('GitHub identity token request failed');
+          const { value } = await tokenResponse.json();
+          console.log('::add-mask::' + value);
+          const response = await fetch('https://app.reai.no/online-store/deployment/request', {
+            method: 'POST', headers: { Authorization: 'Bearer ' + value }
+          });
+          if (!response.ok) throw new Error('Deployment request failed: ' + response.status);
+          JS
