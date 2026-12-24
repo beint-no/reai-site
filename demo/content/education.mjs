@@ -1221,6 +1221,12 @@ export const operations = [
     ["Kundens ordre, sporing og returer", "Customer orders, tracking and returns"],
   ],
   [
+    "customer-prices",
+    "GET",
+    "/site/v1/customer/prices",
+    ["Kundens egne priser etter innlogging med e-postlenke", "The customer's own prices after signing in by email link"],
+  ],
+  [
     "customer-gift-cards",
     "GET",
     "/site/v1/customer/gift-cards",

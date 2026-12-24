@@ -47,6 +47,8 @@ const CUSTOMER_SESSION_PATH = "/site/v1/customer/session";
 /** @type {keyof SiteApiPaths} */
 const CUSTOMER_ORDERS_PATH = "/site/v1/customer/orders";
 /** @type {keyof SiteApiPaths} */
+const CUSTOMER_PRICES_PATH = "/site/v1/customer/prices";
+/** @type {keyof SiteApiPaths} */
 const CUSTOMER_GIFT_CARDS_PATH = "/site/v1/customer/gift-cards";
 /** @type {keyof SiteApiPaths} */
 const CUSTOMER_GIFT_CARD_DELIVERIES_PATH = "/site/v1/customer/gift-card-deliveries";
@@ -378,18 +380,18 @@ export class ReaiSiteClient {
    * @param {SiteSchemas["SiteCheckoutSessionReq"]} body
    * @param {DeliveryContext} context
    * @param {string} idempotencyKey
+   * @param {string} [sessionToken]
    * @returns {Promise<SiteApiResponse<SiteSchemas["SiteCheckoutSessionRes"]>>}
    */
-  async createCheckoutSession(body, context, idempotencyKey) {
+  async createCheckoutSession(body, context, idempotencyKey, sessionToken) {
     /** @type {SiteApiPaths["/site/v1/commerce/checkout-sessions"]["post"]["parameters"]["query"]} */
     const query = context;
-    /** @type {SiteApiPaths["/site/v1/commerce/checkout-sessions"]["post"]["parameters"]["header"]} */
-    const operationHeaders = { "Idempotency-Key": idempotencyKey };
     const headers = new Headers({
-      ...operationHeaders,
+      "Idempotency-Key": idempotencyKey,
       "Content-Type": "application/json",
     });
     if (context?.locale) headers.set("Accept-Language", context.locale);
+    if (sessionToken) headers.set("X-Customer-Session", sessionToken);
     return new SiteApiResponse(
       await this.#request(CHECKOUT_PATH, query, {
         method: "POST",
@@ -446,15 +448,18 @@ export class ReaiSiteClient {
    * Read-only. Uses checkout pricing and validates physical stock and limited service quantities across the cart. Discounts require an explicit checkout code; no promotion is selected automatically. Returns product totals before shipping. The requiresShipping flag is true for a line that needs physical delivery and for a cart containing any such line. Creates no checkout, customer, order, payment, reservation or tracking event. Works with read-only preview credentials. Never accepts browser prices or discount amounts.
    * @param {SiteSchemas["SiteCartQuoteReq"]} body
    * @param {DeliveryContext} [context]
+   * @param {string} [sessionToken]
    * @returns {Promise<SiteApiResponse<SiteSchemas["SiteCartQuoteDto"]>>}
    */
-  async cartQuote(body, context) {
+  async cartQuote(body, context, sessionToken) {
     /** @type {SiteApiPaths["/site/v1/commerce/cart-quote"]["post"]["parameters"]["query"]} */
     const query = context;
+    const headers = new Headers({ "Content-Type": "application/json" });
+    if (sessionToken) headers.set("X-Customer-Session", sessionToken);
     return new SiteApiResponse(
       await this.#request(CART_QUOTE_PATH, query, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify(body),
       }),
     );
@@ -505,10 +510,11 @@ export class ReaiSiteClient {
    * Read-only. Uses checkout pricing and validates physical stock and limited service quantities across the cart. Discounts require an explicit checkout code; no promotion is selected automatically. Returns product totals before shipping. The requiresShipping flag is true for a line that needs physical delivery and for a cart containing any such line. Creates no checkout, customer, order, payment, reservation or tracking event. Works with read-only preview credentials. Never accepts browser prices or discount amounts.
    * @param {SiteSchemas["SiteCartQuoteReq"]} body
    * @param {DeliveryContext} [context]
+   * @param {string} [sessionToken]
    * @returns {Promise<SiteApiResponse<SiteSchemas["SiteCartQuoteDto"]>>}
    */
-  quoteCart(body, context) {
-    return this.cartQuote(body, context);
+  quoteCart(body, context, sessionToken) {
+    return this.cartQuote(body, context, sessionToken);
   }
 
   /**
@@ -710,6 +716,20 @@ export class ReaiSiteClient {
    */
   async customerOrders(sessionToken) {
     return new SiteApiResponse(await this.#request(CUSTOMER_ORDERS_PATH, undefined, {
+      headers: { "X-Customer-Session": sessionToken },
+    }));
+  }
+
+  /**
+   * List the signed-in customer's own prices
+   * GET /site/v1/customer/prices
+   * Returns the published variants in the customer's price list when the list is in the market currency, otherwise an empty list. Show these prices over the shared catalog, which holds the price of every other variant. They apply even when the market is cheaper. Subscription plans that use the product price cost the same. Forward X-Customer-Session to cart quotes and checkout sessions so the cart charges these prices. Requires a session from an email link; a session from an order number gets an empty list. Never cache the response across customers.
+   * @param {string} sessionToken
+   * @param {DeliveryContext} [context]
+   * @returns {Promise<SiteApiResponse<SiteSchemas["SiteCustomerPricesRes"]>>}
+   */
+  async customerPrices(sessionToken, context) {
+    return new SiteApiResponse(await this.#request(CUSTOMER_PRICES_PATH, context, {
       headers: { "X-Customer-Session": sessionToken },
     }));
   }

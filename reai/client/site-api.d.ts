@@ -467,6 +467,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/site/v1/customer/prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the signed-in customer's own prices
+         * @description Returns the published variants in the customer's price list when the list is in the market currency, otherwise an empty list. Show these prices over the shared catalog, which holds the price of every other variant. They apply even when the market is cheaper. Subscription plans that use the product price cost the same. Forward X-Customer-Session to cart quotes and checkout sessions so the cart charges these prices. Requires a session from an email link; a session from an order number gets an empty list. Never cache the response across customers.
+         */
+        get: operations["siteCustomerApi_listPrices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/site/v1/customer/returns": {
         parameters: {
             query?: never;
@@ -1184,6 +1204,26 @@ export interface components {
             nextOffset?: number | null;
             orders: components["schemas"]["SiteCustomerOrderRes"][];
         };
+        SiteCustomerPriceRes: {
+            /** @description Price before the reduction, including VAT, or null. Show this instead of the compareAtPrice in the catalog. */
+            compareAtPrice?: number | null;
+            /** @description Unit price including VAT, comparable to the variant price in the catalog. */
+            price: number;
+            /** @description Unit price excluding VAT. */
+            priceExcludingVat: number;
+            productHandle: string;
+            /**
+             * Format: uuid
+             * @description Published Site variant UUID.
+             */
+            variantId: string;
+            vatRate: number;
+        };
+        SiteCustomerPricesRes: {
+            currency: components["schemas"]["CurrencyCode"];
+            market: string;
+            prices: components["schemas"]["SiteCustomerPriceRes"][];
+        };
         SiteCustomerProfileRes: {
             email: string;
             name?: string | null;
@@ -1897,7 +1937,10 @@ export interface operations {
                 locale?: string | null;
                 market?: string | null;
             };
-            header?: never;
+            header?: {
+                /** @description Token of a signed-in customer. A session from an email link gets the prices in that customer's price list, and the order belongs to the customer. Other sessions get the market prices. An expired session returns 401. */
+                "X-Customer-Session"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2079,6 +2122,8 @@ export interface operations {
             };
             header: {
                 "Idempotency-Key": string;
+                /** @description Token of a signed-in customer. A session from an email link gets the prices in that customer's price list, and the order belongs to the customer. Other sessions get the market prices. An expired session returns 401. */
+                "X-Customer-Session"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -3539,6 +3584,83 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SiteCustomerOrdersRes"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    siteCustomerApi_listPrices: {
+        parameters: {
+            query?: {
+                locale?: string | null;
+                market?: string | null;
+            };
+            header?: {
+                "X-Customer-Session"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteCustomerPricesRes"];
                 };
             };
             /** @description Bad request */

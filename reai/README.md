@@ -30,6 +30,8 @@ const { site, publicApi } = createReaiClients(env);
 
 Use `productReviews(handle, { cursor, pageSize })` and `customerGiftCards(sessionToken, { cursor, pageSize })`. Omit the cursor on the first request. Pass the returned `nextCursor` unchanged until absent, keeping the same page size and context. Reviews also return `previousCursor` for newer reviews. Never cache gift cards or put session tokens in query strings.
 
+To show a signed-in customer their own prices, overlay `customerPrices(sessionToken, context)` on the shared catalog and pass the same `sessionToken` as the last argument to `cartQuote` and `createCheckoutSession`, so the cart charges the prices shown. The customer must have signed in by email link. Never cache these prices across customers.
+
 Read method documentation in your editor or directly in `reai/client/index.mjs`. Check preconditions, effects and retries before writes. Missing guidance means unknown. Inspect `result.response.status` before parsing JSON. Read PDFs with `result.response.arrayBuffer()`.
 
 In this repository, run `npm run generate:site-api` and then `npm run build:sdk-release` to refresh declarations, method documentation and the integrity manifest. The generator exercises the wrappers with a fake transport. It never invokes a live checkout or sends email. Keep the transport and non-body parameter tags handwritten.
