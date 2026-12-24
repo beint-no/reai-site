@@ -10,16 +10,40 @@ Prefer Cloudflare Workers Static Assets features over hand-rolled Worker glue:
 - **`public/_headers`**: set `Cache-Control` and `X-Content-Type-Options: nosniff` on static asset prefixes (`/images/*`, `/fonts/*`, `/assets/*`).
 - **`not_found_handling: "404-page"`**: serve `public/404.html` automatically on misses.
 - **Selective `run_worker_first`**: exclude immutable media/fonts (`["/*", "!/images/*", "!/fonts/*", "!/assets/*"]`) so they serve from the static CDN without invoking the Worker while HTML, redirects, and `/robots.txt` still receive HSTS, CSP, canonical redirects, and `*.workers.dev` `noindex` via `createStaticSiteWorker`.
-- **D1 & Cron triggers**: declare `d1_databases` (valid binding, `database_name`, and UUID `database_id`) and `triggers.crons` (5-field schedules with a matching `scheduled()` handler) in `wrangler.jsonc`; both are validated at build time by `reai-site-lint`.
+- **Cron triggers**: declare `triggers.crons` (5-field schedules with a matching `scheduled()` handler) in `wrangler.jsonc`. ReAI-managed sites do not run cron triggers.
 
 ## ReAI-managed sites
 
 `.github/workflows/deploy.yml` in the site repository calls the shared [`build-storefront.yml`](../.github/workflows/build-storefront.yml). It reads `wrangler.jsonc`, runs `build.command`, bundles the Worker with [sky](https://github.com/beint-no/sky), runs the site's tests with `node --test`, and waits until ReAI has deployed the result.
 
 - **A push to `main`** goes live.
-- **A pull request** becomes an unpublished version of the same Worker at `https://pr-<number>-<worker>.respiro.workers.dev`, linked from the pull request. The live site is untouched. The preview uses the live credential, bindings and database, so checkout works and **a payment there is real**. D1 migrations run only on `main`.
+- **A pull request** becomes an unpublished version of the same Worker at `https://pr-<number>-<worker>.respiro.workers.dev`, linked from the pull request. The live site is untouched. The preview uses the live credential, bindings and database, so checkout works and **a payment there is real**. Database migrations run only on `main`.
 
 Set the site's own variables in `wrangler.jsonc`. ReAI provides the Worker name, credential, API address, canonical host, rate limit, databases and custom domains. Manage custom domains in ReAI.
+
+### Database
+
+A managed site can have one database, a [Cloudflare D1](https://developers.cloudflare.com/d1/) (SQLite) database stored in the EU. You do not need Cloudflare access:
+
+1. Click **Create database** on the website's page in ReAI, or call `PUT /api/sites/{siteId}/storefront/database`. ReAI creates it and redeploys the site.
+2. Use `env.DB` in the Worker, such as `await env.DB.prepare('INSERT INTO signups (email) VALUES (?)').bind(email).run()`.
+3. Put tables in numbered SQL files in `migrations/` at the repository root, such as `migrations/0001_signups.sql`. New files run once, in name order, before the new version goes live. Never edit a file that has run on `main`.
+
+For local development, add the binding to `wrangler.jsonc` and create the tables in a local database. Keep the placeholder ID, because ReAI uses the real database when it deploys:
+
+```jsonc
+"d1_databases": [{
+  "binding": "DB",
+  "database_name": "site",
+  "database_id": "00000000-0000-0000-0000-000000000000"
+}]
+```
+
+```sh
+npx wrangler d1 migrations apply DB --local
+```
+
+A pull request preview reads and writes the live database but does not run migrations. Merge a new table or column first, then the code that uses it. That order also keeps the live site working while it updates.
 
 ## Deploying independently
 
