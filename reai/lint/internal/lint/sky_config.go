@@ -1,7 +1,6 @@
 package lint
 
 import (
-	"encoding/json"
 	"path/filepath"
 	"strings"
 
@@ -45,8 +44,7 @@ func parseSkyConfig(rel, abs string, data []byte) WranglerConfig {
 		cfg.Vars[key] = value
 	}
 	for key, value := range c.JSONVars {
-		text, _ := json.Marshal(value)
-		cfg.Vars[key] = string(text)
+		cfg.Vars[key] = string(value)
 	}
 	if c.Observability != nil {
 		cfg.Observability = c.Observability.Enabled
