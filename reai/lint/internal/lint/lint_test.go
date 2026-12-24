@@ -1226,7 +1226,7 @@ export default { async fetch() { return new Response("ok", { headers: { "Content
 	}
 }
 
-func TestCloudflareConfigIsLinted(t *testing.T) {
+func TestSkyConfigIsLinted(t *testing.T) {
 	dir := t.TempDir()
 	write := func(rel, body string) {
 		t.Helper()
@@ -1241,22 +1241,18 @@ func TestCloudflareConfigIsLinted(t *testing.T) {
 	write("web/package.json", `{"name":"reai-apps-web","private":true,"type":"module"}`)
 	write("web/worker.js", `export default { fetch() { return new Response("ok"); } };`)
 	write("web/public/index.html", `<!doctype html><html lang="nb"><head><meta charset="utf-8"><title>Apps</title></head><body></body></html>`)
-	write("web/wrangler.config.ts", `export default { assetsDirectory: "./public" };`)
-	write("web/cloudflare.config.ts", `type Mode = { mode?: string };
-export default ({ mode }: Mode) => ({
-	worker: {
-		name: "apps-test",
-		compatibilityDate: "2025-01-01",
-		entrypoint: "missing.js",
-		workersDev: false,
-		assets: { notFoundHandling: "404-page", runWorkerFirst: ["!/app/*"] },
-		domains: mode === "ci" ? [] : ["apps.example.no", "apps.example.no"],
-		env: {
-			SESSION_SECRET: { type: "text", value: "committed" },
-			ASSETS: { type: "assets" },
-		},
-	},
-});
+	write("web/sky.toml", `name = "apps-test"
+compatibility_date = "2025-01-01"
+main = "missing.js"
+workers_dev = false
+domains = ["apps.example.no"]
+vars.SESSION_SECRET = "committed"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+not_found_handling = "404-page"
+run_worker_first = ["!/app/*"]
 `)
 	write("web/.cloudflare/output/v1/workers/default/bundle/worker.js", `var x = 1; try {} catch {}`)
 
@@ -1276,7 +1272,6 @@ export default ({ mode }: Mode) => ({
 		"wrangler/compat-date":           "older than fleet baseline",
 		"structure/wrangler-entrypoints": `"missing.js" does not exist`,
 		"wrangler/no-hardcoded-secrets":  "vars.SESSION_SECRET",
-		"wrangler/no-duplicate-routes":   `"apps.example.no"`,
 		"wrangler/valid-assets-config":   "404.html does not exist",
 	} {
 		if !strings.Contains(seen[rule], want) {
@@ -1286,21 +1281,21 @@ export default ({ mode }: Mode) => ({
 	if !strings.Contains(seen["wrangler/valid-assets-config"], "only negative rules") {
 		t.Errorf("run_worker_first was not checked: %q", seen["wrangler/valid-assets-config"])
 	}
-	if seen["wrangler/schema"] != "" || seen["wrangler/valid-jsonc"] != "" {
+	if seen["wrangler/schema"] != "" || seen["wrangler/valid-jsonc"] != "" || seen["pkg/wrangler-version"] != "" || seen["pkg/allow-scripts-workerd"] != "" {
 		t.Errorf("unexpected findings: %v", seen)
 	}
 
-	write("web/cloudflare.config.ts", `export default { worker: ; };`)
+	write("web/sky.toml", `name = `)
 	hub, err = DiscoverSingleRepo(dir, DefaultPolicy())
 	if err != nil {
 		t.Fatal(err)
 	}
-	var evalErr bool
+	var loadErr bool
 	for _, f := range Run(hub, Options{}) {
-		evalErr = evalErr || f.Rule == "wrangler/valid-jsonc" && strings.Contains(f.Message, "could not evaluate")
+		loadErr = loadErr || f.Rule == "wrangler/valid-jsonc" && strings.Contains(f.Message, "failed to load")
 	}
-	if !evalErr {
-		t.Error("an unevaluable cloudflare.config.ts must be reported")
+	if !loadErr {
+		t.Error("an invalid sky.toml must be reported")
 	}
 }
 
