@@ -21,6 +21,8 @@ Prefer Cloudflare Workers Static Assets features over hand-rolled Worker glue:
 
 Set the site's own variables in `wrangler.jsonc`. ReAI provides the Worker name, credential, API address, canonical host, rate limit, databases and custom domains. Manage custom domains in ReAI.
 
+A site can send email with a `send_email` binding. Its `destination_address` must be on the domain of the site.
+
 ### Database
 
 A managed site can have one database, a [Cloudflare D1](https://developers.cloudflare.com/d1/) (SQLite) database stored in the EU. You do not need Cloudflare access:
