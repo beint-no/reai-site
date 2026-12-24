@@ -7,7 +7,7 @@ Open-source platform repository for building websites and storefronts on ReAI: t
 - `reai/`: **everything shared across repositories** (`reai/client/` Site API client, `reai/sdk/` Worker + browser runtime helpers, `reai/lint/` zero-dependency Go linter). See [reai/README.md](reai/README.md).
 - `templates/`: all standalone site templates (`storefront/`, `static/`, `app/`, plus `shared/` config), each with its own declarative `template.json` manifest used by both `npm run export` and ReAI's managed site provisioner.
 - `demo/`: live demo Worker (`nettbutikk.reai.no`), showcases, and offline seed fixtures.
-- `.github/workflows/build-storefront.yml`: the build every ReAI-managed site calls. Merging a change here affects the next deploy of all of them, so try it on a preview-only site from a branch first.
+- `.github/workflows/build-storefront.yml`: the build every ReAI-managed site calls. Sites pin it to a commit, so a change reaches a site only when its pin is updated. Update a preview-only site first.
 - `docs/`: focused integration guides for humans and agents.
 - `tools/`: repository-local scripts (lint/SDK runners, release builders, starter exporter, AgentsAPI checks).
 
