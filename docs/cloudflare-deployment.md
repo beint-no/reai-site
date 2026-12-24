@@ -14,7 +14,7 @@ Prefer Cloudflare Workers Static Assets features over hand-rolled Worker glue:
 
 ## ReAI-managed sites
 
-Pushing or merging to `main` triggers `.github/workflows/deploy.yml` in the site repository. ReAI provisions the Worker and its bindings. Manage custom domains in ReAI.
+Pushing or merging to `main` triggers `.github/workflows/deploy.yml` in the site repository. It calls the shared [`build-storefront.yml`](../.github/workflows/build-storefront.yml), which bundles the Worker with [sky](https://github.com/beint-no/sky). ReAI provisions the Worker and its bindings. Manage custom domains in ReAI.
 
 ## Deploying independently
 
