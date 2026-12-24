@@ -143,12 +143,11 @@ func TestWorkerAndCIRulesCatchViolations(t *testing.T) {
 		"wrangler/compat-date",
 		"wrangler/schema",
 		"pkg/zero-runtime-deps",
-		"pkg/wrangler-version",
+		"pkg/global-wrangler",
 		"pkg/node-engine",
 		"pkg/npm-engine",
 		"ci/manual-only",
 		"ci/pinned-actions",
-		"ci/pinned-wrangler",
 		"ci/dependabot-policy",
 		"worker/hsts",
 		"worker/workers-dev-noindex",
@@ -484,7 +483,7 @@ func TestStaleLicenseAndGHPagesRules(t *testing.T) {
 	write("LICENSE", "MIT License\n")
 	write("public/assets/font-LICENSE.txt", "SIL OFL\n")
 	write("public/.nojekyll", "")
-	write("package.json", `{"name":"demo","private":true,"license":"MIT","engines":{"node":">=26.15.1","npm":">=12.2.3"},"devDependencies":{"wrangler":"4.176.0"}}`)
+	write("package.json", `{"name":"demo","private":true,"license":"MIT","engines":{"node":">=26.15.1","npm":">=12.2.3"}}`)
 
 	hub, err := DiscoverSingleRepo(dir, DefaultPolicy())
 	if err != nil {
@@ -643,7 +642,7 @@ func TestFleetConventionLintRules(t *testing.T) {
 	}
 	write("AGENTS.md", "# Demo\n")
 	write(".gitignore", "node_modules\n")
-	write("package.json", `{"name":"demo","engines":{"node":">=26.15.1","npm":">=12.2.3"},"scripts":{"check":"echo ok"},"devDependencies":{"wrangler":"4.176.0"}}`)
+	write("package.json", `{"name":"demo","engines":{"node":">=26.15.1","npm":">=12.2.3"},"scripts":{"check":"echo ok"}}`)
 	write("public/a.avif", "identical-image-payload-bytes")
 	write("public/b.avif", "identical-image-payload-bytes")
 
@@ -974,7 +973,7 @@ func TestV23BuildTimeLintRules(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write("package.json", `{"name":"test-v23","private":true,"type":"module","engines":{"node":">=26.15.1","npm":">=12.2.3"},"scripts":{"lint":"node tools/lint.mjs","check":"npm run lint"},"devDependencies":{"wrangler":"4.176.0"}}`)
+	write("package.json", `{"name":"test-v23","private":true,"type":"module","engines":{"node":">=26.15.1","npm":">=12.2.3"},"scripts":{"lint":"node tools/lint.mjs","check":"npm run lint"}}`)
 	write("tools/lint.mjs", "// runner\n")
 	write("AGENTS.md", "# Test\n")
 	write(".gitignore", "node_modules/\n.dev.vars\n.wrangler/\n")
@@ -1287,7 +1286,7 @@ run_worker_first = ["!/app/*"]
 	if !strings.Contains(seen["wrangler/valid-assets-config"], "only negative rules") {
 		t.Errorf("run_worker_first was not checked: %q", seen["wrangler/valid-assets-config"])
 	}
-	if seen["wrangler/schema"] != "" || seen["wrangler/valid-jsonc"] != "" || seen["pkg/wrangler-version"] != "" || seen["pkg/allow-scripts-workerd"] != "" {
+	if seen["wrangler/schema"] != "" || seen["wrangler/valid-jsonc"] != "" || seen["pkg/global-wrangler"] != "" {
 		t.Errorf("unexpected findings: %v", seen)
 	}
 

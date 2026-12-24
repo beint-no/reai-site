@@ -351,16 +351,12 @@ if (isDirectMain) {
     );
   }
 
-  const localWrangler = path.join(
-    rootDir,
-    "node_modules",
-    ".bin",
-    process.platform === "win32" ? "wrangler.cmd" : "wrangler",
-  );
-  const bin = existsSync(localWrangler) ? localWrangler : "npx";
-  const cmdArgs = bin === "npx" ? ["wrangler", ...wranglerArgs] : wranglerArgs;
-
-  const child = spawn(bin, cmdArgs, { cwd: rootDir, stdio: "inherit" });
+  const child = spawn("wrangler", wranglerArgs, { cwd: rootDir, stdio: "inherit", shell: process.platform === "win32" });
+  child.on("error", (error) => {
+    mockServer?.close();
+    process.stderr.write(`[reai-dev] ${error.message}. Install Wrangler with: npm install --global wrangler@latest\n`);
+    process.exit(1);
+  });
 
   const shutdown = (signal) => {
     child.kill(signal);

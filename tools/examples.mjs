@@ -46,7 +46,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       ? ["dev", "--config", path.join(cwd, "wrangler.jsonc")]
       : ["deploy", "--dry-run", "--config", path.join(cwd, "wrangler.jsonc")];
     const result = spawnSync(
-      path.join(root, "node_modules/.bin/wrangler"),
+      "wrangler",
       args,
       { cwd: root, stdio: "inherit" },
     );

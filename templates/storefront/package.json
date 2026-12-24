@@ -6,11 +6,6 @@
     "node": ">=26.15.1",
     "npm": ">=12.2.3"
   },
-  "allowScripts": {
-    "esbuild@0.28.2": true,
-    "fsevents@2.3.3": true,
-    "workerd@1.20261216.1": true
-  },
   "scripts": {
     "lint": "node tools/lint.mjs",
     "predev": "npm run lint",
@@ -20,9 +15,6 @@
     "check": "npm run lint && node --check src/worker.js && node --check public/store.js && node --check public/assets/catalog-filters.js && node --check public/assets/catalog-context.js && node --check public/assets/cart-controls.js && node --test src/*.test.js && npm run check:rendered && wrangler deploy --dry-run",
     "deploy": "npm run check && wrangler deploy",
     "sync:sdk": "node tools/sync-sdk.mjs"
-  },
-  "devDependencies": {
-    "wrangler": "4.176.0"
   },
   "devEngines": {
     "runtime": {

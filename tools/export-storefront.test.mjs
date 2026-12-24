@@ -48,14 +48,13 @@ test("exports a standalone site without a parent dependency or demo catalog", as
     const pkg = JSON.parse(
       await readFile(path.join(destination, "package.json"), "utf8"),
     );
-    assert.equal(pkg.devDependencies.wrangler, "4.176.0");
+    assert.equal(pkg.devDependencies, undefined);
     assert.deepEqual(pkg.engines, { node: ">=26.15.1", npm: ">=12.2.3" });
     assert.equal(pkg.packageManager, "npm@12.2.3");
     assert.equal((await readFile(path.join(destination, ".nvmrc"), "utf8")).trim(), "26.15.1");
     assert.equal(pkg.devEngines.runtime.version, pkg.engines.node);
     assert.equal(pkg.devEngines.packageManager.version, pkg.engines.npm);
     assert.equal(pkg.overrides, undefined);
-    assert.equal(pkg.allowScripts["workerd@1.20261216.1"], true);
     assert.match(pkg.scripts.check, /node --test src\/\*\.test\.js/);
     assert.doesNotMatch(pkg.scripts.check, /reai\/client\/\*\.test\.mjs/);
     assert.match(pkg.scripts.check, /npm run check:rendered/);
@@ -111,7 +110,7 @@ test("exports a standalone site without a parent dependency or demo catalog", as
   }
 });
 
-test("exports static and app templates cleanly with lockfile, tests, and passing lint", async () => {
+test("exports static and app templates cleanly with tests, and passing lint", async () => {
   const parent = await mkdtemp(path.join(os.tmpdir(), "reai-templates-"));
   const lintDir = path.resolve(import.meta.dirname, "../reai/lint");
   try {
@@ -120,7 +119,6 @@ test("exports static and app templates cleanly with lockfile, tests, and passing
       await exportStorefront(template, dest);
       const worker = await readFile(path.join(dest, "src/worker.js"), "utf8");
       assert.doesNotMatch(worker, /\.\.\/\.\.\/reai/);
-      assert.ok((await readFile(path.join(dest, "package-lock.json"), "utf8")).includes('"wrangler"'));
       assert.ok((await readFile(path.join(dest, "tools/lint.mjs"), "utf8")).length > 0);
       assert.ok((await readFile(path.join(dest, "tools/sync-sdk.mjs"), "utf8")).length > 0);
 

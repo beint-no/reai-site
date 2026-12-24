@@ -12,7 +12,6 @@ var (
 	emptyCatchRe         = regexp.MustCompile(`\bcatch\s*(\([^)]*\))?\s*\{\s*\}`)
 	waitUntilRefreshRe   = regexp.MustCompile(`waitUntil\(\s*refreshStorefront\([^)]*\)\s*\)`)
 	internalPricingRe    = regexp.MustCompile(`(?i)internal commercial context:|setup quote`)
-	staleWranglerDocRe   = regexp.MustCompile(`wrangler@4\.(\d+)\.(\d+)`)
 	sharedCacheHostRe    = regexp.MustCompile(`reai-(?:starter|demo)-cache\.invalid`)
 	directSiteAPIFetch   = regexp.MustCompile(`fetch\s*\([^)]*/site/v1/`)
 	directPublicAPIFetch = regexp.MustCompile(`fetch\s*\([^)]*(?:app\.reai\.no/api/|["']/api/["']\s*\+)`)
@@ -426,7 +425,7 @@ func workerRules() []Rule {
 								Repo:     repo.Name,
 								File:     f.RelPath,
 								Message:  "contains hardcoded ReAI site credential or private key material",
-								Hint:     "rotate the exposed credential immediately, remove it from git, and bind it via `npx wrangler secret put REAI_SITE_CREDENTIAL` (or .dev.vars locally)",
+								Hint:     "rotate the exposed credential immediately, remove it from git, and bind it via `wrangler secret put REAI_SITE_CREDENTIAL` (or .dev.vars locally)",
 							})
 						}
 					}
@@ -986,30 +985,6 @@ func workerRules() []Rule {
 							Message:  "contains internal commercial setup/pricing quote",
 							Hint:     "remove internal pricing/quote text from AGENTS.md so the repository is safe for client handoff",
 						})
-					}
-				}
-				return out
-			},
-		},
-		{
-			ID:          "docs/wrangler-version-sync",
-			Severity:    SeverityError,
-			Description: "AGENTS.md wrangler@<version> examples must stay in sync with the fleet Wrangler pin",
-			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
-				var out []Finding
-				for _, doc := range repo.AgentsDocs {
-					for _, m := range staleWranglerDocRe.FindAllStringSubmatch(doc.Content, -1) {
-						ver := "4." + m[1] + "." + m[2]
-						if ver != hub.Policy.WranglerVersion {
-							out = append(out, Finding{
-								Rule:     "docs/wrangler-version-sync",
-								Severity: SeverityError,
-								Repo:     repo.Name,
-								File:     doc.RelPath,
-								Message:  fmt.Sprintf("references wrangler@%s instead of fleet version wrangler@%s", ver, hub.Policy.WranglerVersion),
-								Hint:     fmt.Sprintf("update `wrangler@%s` to `wrangler@%s` in %s", ver, hub.Policy.WranglerVersion, doc.RelPath),
-							})
-						}
 					}
 				}
 				return out
