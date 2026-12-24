@@ -1,5 +1,6 @@
 # Builds a ReAI-managed site and asks ReAI to put it live. Every managed site calls
-# this from its own .github/workflows/deploy.yml, so a change here reaches all of them.
+# this from its own .github/workflows/deploy.yml, pinned to a commit. A change here
+# reaches a site when that site updates its pin.
 name: Build managed site
 
 on:
