@@ -190,3 +190,22 @@ test("passes opaque cursors unchanged and omits them on the first page", async (
     assert.deepEqual(Object.fromEntries(new URL(result.response.url).searchParams), { cursor, pageSize: "5" });
   }
 });
+
+test("forwards the customer session so carts charge the customer's own prices", async () => {
+  const client = new ReaiSiteClient({
+    baseUrl: "https://api.example/",
+    token: "site-token",
+    async fetch(input, init) { return new Request(input, init); },
+  });
+  const context = { market: "norway", locale: "nb" };
+  for (const { response } of [
+    await client.customerPrices("session", context),
+    await client.quoteCart({ lines: [] }, context, "session"),
+    await client.createCheckoutSession({ lines: [] }, context, "key", "session"),
+  ]) {
+    assert.equal(response.headers.get("X-Customer-Session"), "session");
+    assert.deepEqual(Object.fromEntries(new URL(response.url).searchParams), context);
+  }
+  const anonymous = (await client.cartQuote({ lines: [] }, context)).response;
+  assert.equal(anonymous.headers.has("X-Customer-Session"), false);
+});
