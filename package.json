@@ -42,10 +42,7 @@
     "dev": "wrangler dev",
     "demo": "node tools/demo-preview.mjs",
     "export": "node tools/export-storefront.mjs",
-    "deploy": "npm run check && wrangler deploy",
-    "deploy:local": "node tools/worker.mjs deploy",
-    "preview:deploy": "node tools/worker.mjs preview",
-    "preview:remove": "node tools/worker.mjs remove"
+    "deploy": "npm run check && wrangler deploy"
   },
   "browserslist": [
     "baseline 2025 with downstream"

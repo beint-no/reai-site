@@ -339,10 +339,6 @@ func workerRules() []Rule {
 						configured = true
 						cfgFile = w.RelPath
 					}
-					if _, ok := w.PreviewVars["CHECKOUT_ENABLED"]; ok {
-						configured = true
-						cfgFile = w.RelPath
-					}
 				}
 				if !configured {
 					return nil

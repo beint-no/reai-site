@@ -27,6 +27,6 @@ Use SDK primitives from `reai/sdk/index.mjs` instead of ad-hoc boilerplate: `han
 
 ## Deploy & previews
 
-On ReAI-managed sites, pushing or merging to `main` automatically builds and deploys via `.github/workflows/deploy.yml`. For independent repos or manual previews, use `npm run deploy:local`, `npm run preview:deploy -- <name>`, and `npm run preview:remove -- <name>` (with `--dry-run` to verify), or dispatch the PR preview workflow manually. Previews are always read-only and `noindex`.
+On ReAI-managed sites, every pull request gets its own URL, `https://pr-<number>-<worker>.respiro.workers.dev`, shown on the pull request. It is the same Worker with the live catalog, bindings and checkout, so paying there charges a real card. Merging to `main` puts the change live. For independent repos, use `npm run deploy`.
 
 Guide: https://github.com/beint-no/reai-site

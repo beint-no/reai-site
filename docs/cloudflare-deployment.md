@@ -14,7 +14,12 @@ Prefer Cloudflare Workers Static Assets features over hand-rolled Worker glue:
 
 ## ReAI-managed sites
 
-Pushing or merging to `main` triggers `.github/workflows/deploy.yml` in the site repository. It calls the shared [`build-storefront.yml`](../.github/workflows/build-storefront.yml), which bundles the Worker with [sky](https://github.com/beint-no/sky). ReAI provisions the Worker and its bindings. Manage custom domains in ReAI.
+`.github/workflows/deploy.yml` in the site repository calls the shared [`build-storefront.yml`](../.github/workflows/build-storefront.yml). It reads `wrangler.jsonc`, runs `build.command`, bundles the Worker with [sky](https://github.com/beint-no/sky), runs the site's tests with `node --test`, and waits until ReAI has deployed the result.
+
+- **A push to `main`** goes live.
+- **A pull request** becomes an unpublished version of the same Worker at `https://pr-<number>-<worker>.respiro.workers.dev`, linked from the pull request. The live site is untouched. The preview uses the live credential, bindings and database, so checkout works and **a payment there is real**. D1 migrations run only on `main`.
+
+Set the site's own variables in `wrangler.jsonc`. ReAI provides the Worker name, credential, API address, canonical host, rate limit, databases and custom domains. Manage custom domains in ReAI.
 
 ## Deploying independently
 
@@ -28,8 +33,6 @@ npm run deploy
 
 `wrangler.jsonc` `routes` with `custom_domain: true` manages DNS and TLS automatically on Cloudflare. Always verify HTTPS, `www -> apex` redirects, security headers (`HSTS`, `nosniff`, `CSP`), and `X-Robots-Tag: noindex, nofollow` on `*.workers.dev` preview URLs.
 
-## Local & PR previews
+## Local preview
 
-- **Local preview**: Run `npm run dev` in the site repository.
-- **Cloudflare preview**: `npm run preview:deploy -- <name>` / `npm run preview:remove -- <name>` (requires `CLOUDFLARE_ACCOUNT_ID` and a read-only `PREVIEW` credential via `REAI_PREVIEW_CREDENTIAL_FILE` or `REAI_PREVIEW_CREDENTIAL`).
-- **Manual PR previews**: Dispatch the preview workflow with the PR number to publish/refresh, and dispatch again after closing the PR to clean up. Previews are always `noindex` and read-only.
+Run `npm run dev` in the site repository.

@@ -23,12 +23,5 @@
   },
   "vars": {
     "REAI_API_BASE_URL": "https://app.reai.no"
-  },
-  "previews": {
-    "vars": {
-      "REAI_API_BASE_URL": "https://app.reai.no",
-      "REAI_MANAGED_PREVIEWS": "true",
-      "REAI_PREVIEW_API_BASE_URL": "https://app.reai.no"
-    }
   }
 }

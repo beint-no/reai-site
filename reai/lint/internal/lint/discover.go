@@ -668,9 +668,6 @@ func parseWranglerJSONC(rel, abs string, data []byte) WranglerConfig {
 		Placement *struct {
 			Mode string `json:"mode"`
 		} `json:"placement"`
-		Previews *struct {
-			Vars map[string]jsontext.Value `json:"vars"`
-		} `json:"previews"`
 		Assets *struct {
 			Directory        string         `json:"directory"`
 			Binding          string         `json:"binding"`
@@ -713,10 +710,6 @@ func parseWranglerJSONC(rel, abs string, data []byte) WranglerConfig {
 	}
 	if raw.Placement != nil {
 		cfg.PlacementMode = raw.Placement.Mode
-	}
-	if raw.Previews != nil {
-		cfg.HasPreviews = true
-		cfg.PreviewVars = varStrings(raw.Previews.Vars)
 	}
 	if raw.Assets != nil {
 		a := &WranglerAssets{
