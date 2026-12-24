@@ -29,4 +29,8 @@ Use SDK primitives from `reai/sdk/index.mjs` instead of ad-hoc boilerplate: `han
 
 On ReAI-managed sites, every pull request gets its own URL, `https://pr-<number>-<worker>.respiro.workers.dev`, shown on the pull request. It is the same Worker with the live catalog, bindings and checkout, so paying there charges a real card. Merging to `main` puts the change live. For independent repos, use `npm run deploy`.
 
+## Database
+
+If the site needs to store data, create its database on the website's page in ReAI. The Worker then has it as `env.DB`, and SQL files in `migrations/` run when `main` is deployed. See [Database](https://github.com/beint-no/reai-site/blob/main/docs/cloudflare-deployment.md#database).
+
 Guide: https://github.com/beint-no/reai-site

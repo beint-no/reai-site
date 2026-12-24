@@ -17,4 +17,8 @@ Standalone Cloudflare Worker app seeded from `beint-no/reai-site` (`app`) with R
 - `POST /api/webhooks/reai` is an HMAC verification example for a sender you control. Keep signature verification if you adapt it.
 - Grant only the minimum Public API scopes required in ReAI Settings (`https://app.reai.no/agentsapi/public/ui`).
 
+## Database
+
+If the site needs to store data, create its database on the website's page in ReAI. The Worker then has it as `env.DB`, and SQL files in `migrations/` run when `main` is deployed. See [Database](https://github.com/beint-no/reai-site/blob/main/docs/cloudflare-deployment.md#database).
+
 Guide: https://github.com/beint-no/reai-site
