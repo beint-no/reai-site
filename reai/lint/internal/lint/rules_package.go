@@ -84,12 +84,15 @@ func packageRules() []Rule {
 		{
 			ID:          "pkg/wrangler-version",
 			Severity:    SeverityError,
-			Description: "devDependencies.wrangler must be pinned to the fleet baseline version",
+			Description: "devDependencies.wrangler must be pinned to the fleet baseline version, unless the Worker deploys with sky",
 			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
 				if repo.Package == nil || repo.Package.ParseErr != nil {
 					return nil
 				}
 				got, ok := repo.Package.DevDependencies["wrangler"]
+				if !ok && deploysWithSky(repo) {
+					return nil
+				}
 				if !ok {
 					return []Finding{{
 						Rule:     "pkg/wrangler-version",
@@ -166,7 +169,7 @@ func packageRules() []Rule {
 						})
 					}
 				}
-				if !hasExpected {
+				if !hasExpected && !deploysWithSky(repo) {
 					out = append(out, Finding{
 						Rule:     "pkg/allow-scripts-workerd",
 						Severity: SeverityError,

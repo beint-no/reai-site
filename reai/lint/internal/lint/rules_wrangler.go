@@ -98,18 +98,18 @@ func wranglerRules() []Rule {
 		{
 			ID:          "wrangler/valid-jsonc",
 			Severity:    SeverityError,
-			Description: "All wrangler*.jsonc files must parse cleanly as valid JSONC, and cloudflare.config.ts must evaluate with node",
+			Description: "All wrangler*.jsonc files must parse cleanly as valid JSONC, and sky.toml must load with sky",
 			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
 				var out []Finding
 				for _, w := range repo.Wranglers {
-					if w.ParseErr != nil && isCloudflareConfig(w) {
+					if w.ParseErr != nil && isSkyConfig(w) {
 						out = append(out, Finding{
 							Rule:     "wrangler/valid-jsonc",
 							Severity: SeverityError,
 							Repo:     repo.Name,
 							File:     w.RelPath,
-							Message:  fmt.Sprintf("could not evaluate with node: %v", w.ParseErr),
-							Hint:     "install Node.js and run `npm ci` next to cloudflare.config.ts so `cf/config` resolves, then fix the reported error",
+							Message:  fmt.Sprintf("failed to load: %v", w.ParseErr),
+							Hint:     "fix the reported setting; see https://github.com/beint-no/sky",
 						})
 					} else if w.ParseErr != nil {
 						out = append(out, Finding{
@@ -189,7 +189,7 @@ func wranglerRules() []Rule {
 			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
 				var out []Finding
 				for _, w := range repo.Wranglers {
-					if w.ParseErr != nil || isCloudflareConfig(w) {
+					if w.ParseErr != nil || isSkyConfig(w) {
 						continue
 					}
 					if w.Schema == "" {

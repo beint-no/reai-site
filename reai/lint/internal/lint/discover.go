@@ -467,8 +467,10 @@ func discoverRepoAt(abs string, sub SubmoduleInfo) *RepoContext {
 			if data, err := os.ReadFile(p); err == nil {
 				repo.Wranglers = append(repo.Wranglers, parseWranglerJSONC(rel, p, data))
 			}
-		case base == "cloudflare.config.ts":
-			repo.Wranglers = append(repo.Wranglers, parseCloudflareConfig(rel, p))
+		case base == "sky.toml":
+			if data, err := os.ReadFile(p); err == nil {
+				repo.Wranglers = append(repo.Wranglers, parseSkyConfig(rel, p, data))
+			}
 		case base == "AGENTS.md":
 			if data, err := os.ReadFile(p); err == nil {
 				repo.AgentsDocs = append(repo.AgentsDocs, SourceFile{RelPath: rel, Content: string(data)})
