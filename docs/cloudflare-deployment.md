@@ -40,7 +40,7 @@ For local development, add the binding to `wrangler.jsonc` and create the tables
 ```
 
 ```sh
-npx wrangler d1 migrations apply DB --local
+wrangler d1 migrations apply DB --local
 ```
 
 A pull request preview reads and writes the live database but does not run migrations. Merge a new table or column first, then the code that uses it. That order also keeps the live site working while it updates.
@@ -51,7 +51,7 @@ A pull request preview reads and writes the live database but does not run migra
 2. Set secrets interactively (never commit secrets or pass them as CLI arguments):
 
 ```sh
-npx wrangler secret put REAI_SITE_CREDENTIAL
+wrangler secret put REAI_SITE_CREDENTIAL
 npm run deploy
 ```
 
@@ -59,4 +59,4 @@ npm run deploy
 
 ## Local preview
 
-Run `npm run dev` in the site repository.
+Run `npm run dev` in the site repository. It uses the Wrangler on your machine, which no repository pins. Install or update it with `npm install --global wrangler@latest`. ReAI-managed sites build and deploy without it.

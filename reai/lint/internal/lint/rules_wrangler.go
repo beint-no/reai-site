@@ -75,7 +75,7 @@ func wranglerRules() []Rule {
 								Repo:     repo.Name,
 								File:     w.RelPath,
 								Message:  fmt.Sprintf("vars.%s looks like a secret committed in wrangler config", k),
-								Hint:     fmt.Sprintf("remove %s from wrangler.jsonc vars and set it via `npx wrangler secret put %s`", k, k),
+								Hint:     fmt.Sprintf("remove %s from wrangler.jsonc vars and set it via `wrangler secret put %s`", k, k),
 							})
 						}
 					}
@@ -173,7 +173,7 @@ func wranglerRules() []Rule {
 		{
 			ID:          "wrangler/schema",
 			Severity:    SeverityError,
-			Description: "$schema must be present and valid (no malformed relative URLs like ../../https://...)",
+			Description: "$schema must be present and an https:// URL",
 			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
 				var out []Finding
 				for _, w := range repo.Wranglers {
@@ -187,35 +187,19 @@ func wranglerRules() []Rule {
 							Repo:     repo.Name,
 							File:     w.RelPath,
 							Message:  "missing $schema property for editor validation",
-							Hint:     `add "$schema": "https://unpkg.com/wrangler/config-schema.json" (or "node_modules/wrangler/config-schema.json") to wrangler.jsonc`,
+							Hint:     `add "$schema": "https://unpkg.com/wrangler/config-schema.json" to wrangler.jsonc`,
 						})
 						continue
 					}
-					if strings.Contains(w.Schema, "http://") || strings.Contains(w.Schema, "https://") {
-						if !strings.HasPrefix(w.Schema, "https://") {
-							out = append(out, Finding{
-								Rule:     "wrangler/schema",
-								Severity: SeverityError,
-								Repo:     repo.Name,
-								File:     w.RelPath,
-								Message:  fmt.Sprintf("malformed $schema path %q", w.Schema),
-								Hint:     `set "$schema": "https://unpkg.com/wrangler/config-schema.json"`,
-							})
-						}
-						continue
-					}
-					if !strings.Contains(w.Schema, "node_modules/") {
-						target := filepath.Join(filepath.Dir(w.AbsPath), filepath.FromSlash(w.Schema))
-						if _, err := os.Stat(target); err != nil {
-							out = append(out, Finding{
-								Rule:     "wrangler/schema",
-								Severity: SeverityError,
-								Repo:     repo.Name,
-								File:     w.RelPath,
-								Message:  fmt.Sprintf("local $schema %q does not exist", w.Schema),
-								Hint:     `set "$schema": "https://unpkg.com/wrangler/config-schema.json" or point to an existing schema file`,
-							})
-						}
+					if !strings.HasPrefix(w.Schema, "https://") {
+						out = append(out, Finding{
+							Rule:     "wrangler/schema",
+							Severity: SeverityError,
+							Repo:     repo.Name,
+							File:     w.RelPath,
+							Message:  fmt.Sprintf("$schema %q is not an https:// URL", w.Schema),
+							Hint:     `set "$schema": "https://unpkg.com/wrangler/config-schema.json"`,
+						})
 					}
 				}
 				return out

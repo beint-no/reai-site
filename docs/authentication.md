@@ -15,7 +15,7 @@ ReAI storefronts use two strictly separated, server-side bearer token tiers—ne
 Set secrets via Wrangler's prompt (or ignored `.dev.vars` locally):
 
 ```sh
-npx wrangler secret put REAI_SITE_CREDENTIAL
+wrangler secret put REAI_SITE_CREDENTIAL
 ```
 
 ## Site credential environments & rotation

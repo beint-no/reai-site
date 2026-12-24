@@ -10,7 +10,6 @@ var (
 	inlineBranchesRe = regexp.MustCompile(`^push:\s*\{.*\bbranches:\s*\[([^\]]*)\]`)
 	actionUsesRe     = regexp.MustCompile(`(?m)^\s*-?\s*uses:\s*([^\s#]+)`)
 	hexSHARe         = regexp.MustCompile(`^[0-9a-f]{40}$`)
-	wranglerAtRe     = regexp.MustCompile(`wrangler@([^\s'"` + "`" + `;,()|&<>]+)`)
 	nodeVersionRe    = regexp.MustCompile(`(?m)^\s*node-version:\s*["']?([0-9.]+)`)
 	onInlineEventsRe = regexp.MustCompile(`(?m)^(?:on|"on"|'on'):\s*\[([^\]]+)\]`)
 	onSingleEventRe  = regexp.MustCompile(`(?m)^(?:on|"on"|'on'):[ \t]*([a-zA-Z0-9_-]+)[ \t\r]*(?:#.*)?$`)
@@ -140,30 +139,6 @@ func ciRules() []Rule {
 			},
 		},
 		{
-			ID:          "ci/pinned-wrangler",
-			Severity:    SeverityError,
-			Description: "Workflows must pin wrangler to the fleet version (never wrangler@latest or stale versions)",
-			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
-				var out []Finding
-				for _, wf := range repo.Workflows {
-					for _, m := range wranglerAtRe.FindAllStringSubmatch(wf.Content, -1) {
-						ver := strings.TrimRight(m[1], ".")
-						if ver != hub.Policy.WranglerVersion {
-							out = append(out, Finding{
-								Rule:     "ci/pinned-wrangler",
-								Severity: SeverityError,
-								Repo:     repo.Name,
-								File:     wf.RelPath,
-								Message:  fmt.Sprintf("uses wrangler@%s, expected wrangler@%s", ver, hub.Policy.WranglerVersion),
-								Hint:     fmt.Sprintf("replace `wrangler@%s` with `wrangler@%s` to match the fleet pin", ver, hub.Policy.WranglerVersion),
-							})
-						}
-					}
-				}
-				return out
-			},
-		},
-		{
 			ID:          "ci/node-version",
 			Severity:    SeverityError,
 			Description: "Workflow node-version must meet the fleet Node minimum",
@@ -189,49 +164,35 @@ func ciRules() []Rule {
 		{
 			ID:          "ci/dependabot-policy",
 			Severity:    SeverityError,
-			Description: "Repos must configure grouped Dependabot twice a year (0 4 1 1,7 *) covering all npm dependencies",
+			Description: "Dependabot must run twice a year (0 4 1 1,7 *) and watch exactly what the repo uses: workflows and npm packages",
 			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
-				if repo.Dependabot == nil {
-					return []Finding{{
-						Rule:     "ci/dependabot-policy",
-						Severity: SeverityError,
-						Repo:     repo.Name,
-						File:     ".github/dependabot.yml",
-						Message:  "missing .github/dependabot.yml",
-						Hint:     fmt.Sprintf("copy .github/dependabot.yml from beint-no/reai-site (cron schedule %q)", hub.Policy.DependabotCron),
-					}}
+				file, content := ".github/dependabot.yml", ""
+				if repo.Dependabot != nil {
+					file, content = repo.Dependabot.RelPath, repo.Dependabot.Content
 				}
-				c := repo.Dependabot.Content
 				var out []Finding
-				if !strings.Contains(c, hub.Policy.DependabotCron) {
-					out = append(out, Finding{
-						Rule:     "ci/dependabot-policy",
-						Severity: SeverityError,
-						Repo:     repo.Name,
-						File:     repo.Dependabot.RelPath,
-						Message:  fmt.Sprintf("missing twice-yearly cron schedule %q", hub.Policy.DependabotCron),
-						Hint:     fmt.Sprintf("set `schedule: { interval: cron, cronjob: %q }` in .github/dependabot.yml", hub.Policy.DependabotCron),
-					})
+				report := func(severity Severity, message, hint string) {
+					out = append(out, Finding{Rule: "ci/dependabot-policy", Severity: severity, Repo: repo.Name, File: file, Message: message, Hint: hint})
 				}
-				if strings.Contains(c, "dependency-type: development") || strings.Contains(c, `dependency-type: "development"`) {
-					out = append(out, Finding{
-						Rule:     "ci/dependabot-policy",
-						Severity: SeverityError,
-						Repo:     repo.Name,
-						File:     repo.Dependabot.RelPath,
-						Message:  "Dependabot npm group restricts to development dependencies only",
-						Hint:     "replace `dependency-type: development` with `patterns: ['*']` so all npm dependencies stay updated",
-					})
+				hasPackages := repo.Package != nil && len(repo.Package.Dependencies)+len(repo.Package.DevDependencies) > 0
+				for _, ecosystem := range []struct {
+					name string
+					used bool
+				}{{"npm", hasPackages}, {"github-actions", len(repo.Workflows) > 0}} {
+					entry := "package-ecosystem: " + ecosystem.name
+					if watched := strings.Contains(content, entry); ecosystem.used && !watched {
+						report(SeverityError, "does not watch "+ecosystem.name, fmt.Sprintf("add `%s` as in beint-no/reai-site", entry))
+					} else if watched && !ecosystem.used {
+						report(SeverityWarn, "watches "+ecosystem.name+", which the repo does not use", fmt.Sprintf("remove the `%s` entry, or the file if it is the only one", entry))
+					}
 				}
-				if len(repo.Workflows) == 0 && strings.Contains(c, "package-ecosystem: github-actions") {
-					out = append(out, Finding{
-						Rule:     "ci/dependabot-policy",
-						Severity: SeverityWarn,
-						Repo:     repo.Name,
-						File:     repo.Dependabot.RelPath,
-						Message:  "watches github-actions ecosystem despite having no .github/workflows/ directory",
-						Hint:     "remove the unused `package-ecosystem: github-actions` entry from .github/dependabot.yml",
-					})
+				if repo.Dependabot != nil && !strings.Contains(content, hub.Policy.DependabotCron) {
+					report(SeverityError, fmt.Sprintf("missing twice-yearly cron schedule %q", hub.Policy.DependabotCron),
+						fmt.Sprintf("set `schedule: { interval: cron, cronjob: %q }` in .github/dependabot.yml", hub.Policy.DependabotCron))
+				}
+				if strings.Contains(content, "dependency-type: development") || strings.Contains(content, `dependency-type: "development"`) {
+					report(SeverityError, "Dependabot npm group restricts to development dependencies only",
+						"replace `dependency-type: development` with `patterns: ['*']` so all npm dependencies stay updated")
 				}
 				return out
 			},

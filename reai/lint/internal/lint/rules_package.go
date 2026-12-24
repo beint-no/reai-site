@@ -2,10 +2,13 @@ package lint
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 )
+
+var pinnedWranglerRe = regexp.MustCompile(`wrangler@\d[\w.-]*`)
 
 func parseVersion(version string) ([3]int, bool) {
 	var result [3]int
@@ -82,38 +85,25 @@ func packageRules() []Rule {
 			},
 		},
 		{
-			ID:          "pkg/wrangler-version",
+			ID:          "pkg/global-wrangler",
 			Severity:    SeverityError,
-			Description: "devDependencies.wrangler must be pinned to the fleet baseline version, unless the Worker deploys with sky",
+			Description: "Wrangler is installed once per machine, so a repository must not depend on it or pin a version",
 			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
-				if repo.Package == nil || repo.Package.ParseErr != nil {
-					return nil
+				var out []Finding
+				report := func(file, message, hint string) {
+					out = append(out, Finding{Rule: "pkg/global-wrangler", Severity: SeverityError, Repo: repo.Name, File: file, Message: message, Hint: hint})
 				}
-				got, ok := repo.Package.DevDependencies["wrangler"]
-				if !ok && deploysWithSky(repo) {
-					return nil
+				if repo.Package != nil && repo.Package.ParseErr == nil {
+					if _, ok := repo.Package.DevDependencies["wrangler"]; ok {
+						report(repo.Package.RelPath, "devDependencies contains wrangler", "remove it and run `npm install --global wrangler@latest`; package.json scripts find it on PATH")
+					}
 				}
-				if !ok {
-					return []Finding{{
-						Rule:     "pkg/wrangler-version",
-						Severity: SeverityError,
-						Repo:     repo.Name,
-						File:     repo.Package.RelPath,
-						Message:  "missing wrangler in devDependencies",
-						Hint:     fmt.Sprintf(`add "wrangler": %q to devDependencies and refresh package-lock.json`, hub.Policy.WranglerVersion),
-					}}
+				for _, wf := range repo.Workflows {
+					if m := pinnedWranglerRe.FindString(wf.Content); m != "" {
+						report(wf.RelPath, "pins "+m, "use `npm install --global wrangler@latest`")
+					}
 				}
-				if got != hub.Policy.WranglerVersion {
-					return []Finding{{
-						Rule:     "pkg/wrangler-version",
-						Severity: SeverityError,
-						Repo:     repo.Name,
-						File:     repo.Package.RelPath,
-						Message:  fmt.Sprintf("wrangler is %q, expected exact pin %q", got, hub.Policy.WranglerVersion),
-						Hint:     fmt.Sprintf(`pin devDependencies.wrangler to %q (no ^ or ~) and run npm install`, hub.Policy.WranglerVersion),
-					}}
-				}
-				return nil
+				return out
 			},
 		},
 		{
@@ -144,44 +134,6 @@ func packageRules() []Rule {
 		},
 		engineRule("node", func(p FleetPolicy) string { return p.MinNodeVersion }),
 		engineRule("npm", func(p FleetPolicy) string { return p.MinNpmVersion }),
-		{
-			ID:          "pkg/allow-scripts-workerd",
-			Severity:    SeverityError,
-			Description: "If allowScripts is configured, workerd version must match the current Wrangler runtime",
-			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
-				if repo.Package == nil || repo.Package.ParseErr != nil || len(repo.Package.AllowScripts) == 0 {
-					return nil
-				}
-				var out []Finding
-				hasExpected := false
-				expectedKey := "workerd@" + hub.Policy.ExpectedWorkerd
-				for k := range repo.Package.AllowScripts {
-					if k == expectedKey {
-						hasExpected = true
-					} else if strings.HasPrefix(k, "workerd@") {
-						out = append(out, Finding{
-							Rule:     "pkg/allow-scripts-workerd",
-							Severity: SeverityError,
-							Repo:     repo.Name,
-							File:     repo.Package.RelPath,
-							Message:  fmt.Sprintf("stale allowScripts entry %q (expected %q)", k, expectedKey),
-							Hint:     fmt.Sprintf(`replace %q with %q: true in package.json allowScripts`, k, expectedKey),
-						})
-					}
-				}
-				if !hasExpected && !deploysWithSky(repo) {
-					out = append(out, Finding{
-						Rule:     "pkg/allow-scripts-workerd",
-						Severity: SeverityError,
-						Repo:     repo.Name,
-						File:     repo.Package.RelPath,
-						Message:  fmt.Sprintf("allowScripts is missing %q", expectedKey),
-						Hint:     fmt.Sprintf(`add %q: true to package.json allowScripts`, expectedKey),
-					})
-				}
-				return out
-			},
-		},
 		{
 			ID:          "pkg/no-license-field",
 			Severity:    SeverityError,

@@ -1,7 +1,8 @@
 name: Checks
 
 on:
-  workflow_dispatch: null
+  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -20,6 +21,7 @@ jobs:
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
-      - run: npm install --global npm@12.2.3
+      - run: npm install --global --no-fund npm@latest wrangler@latest
       - run: npm ci
+      - run: go -C reai/lint test ./...
       - run: npm run check

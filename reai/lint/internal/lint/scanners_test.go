@@ -1074,7 +1074,7 @@ jobs:
       - run: echo
 `,
 		}},
-		{`wrangler version followed by shell syntax`, `ci/pinned-wr`, ``, map[string]string{
+		{`wrangler version followed by shell syntax`, `pkg/global-wr`, `pins wrangler@4.176.0`, map[string]string{
 			`.github/workflows/d.yml`: `on: workflow_dispatch
 jobs:
   a:

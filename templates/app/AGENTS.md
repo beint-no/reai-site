@@ -4,7 +4,7 @@ Standalone Cloudflare Worker app seeded from `beint-no/reai-site` (`app`) with R
 
 ## Local workflow & checks
 
-- Run `npm ci`, then `npm run dev` to preview locally (copy `.dev.vars.example` to ignored `.dev.vars` for local secrets).
+- Install [Wrangler](https://developers.cloudflare.com/workers/wrangler/) once with `npm install --global wrangler@latest`, then run `npm run dev` to preview locally (copy `.dev.vars.example` to ignored `.dev.vars` for local secrets).
 - Run `npm run check` before publishing (`reai-site-lint`, Worker & SDK tests, and `wrangler deploy --dry-run`).
 - Never edit vendored files inside `reai/` directly—upgrade with `npm run sync:sdk`.
 

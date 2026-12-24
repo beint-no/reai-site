@@ -20,11 +20,6 @@
       "onFail": "error"
     }
   },
-  "allowScripts": {
-    "esbuild@0.28.2": true,
-    "fsevents@2.3.3": true,
-    "workerd@1.20261216.1": true
-  },
   "scripts": {
     "check": "npm run lint && npm run typecheck && npm run check:client-boundary && npm test && npm run build && npm run check:workers && npm run check:docs && npm run check:contract && npm run check:dependencies",
     "lint": "node tools/lint.mjs",
@@ -49,14 +44,7 @@
   ],
   "devDependencies": {
     "@cloudflare/workers-types": "5.20261217.1",
-    "typescript": "7.1.2",
-    "wrangler": "4.176.0"
-  },
-  "overrides": {
-    "sharp": "0.35.6",
-    "miniflare": {
-      "ws": "8.23.4"
-    }
+    "typescript": "7.1.2"
   },
   "packageManager": "npm@12.2.3"
 }

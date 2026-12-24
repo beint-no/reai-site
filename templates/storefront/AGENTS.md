@@ -4,7 +4,7 @@ Standalone Cloudflare Worker storefront seeded from `beint-no/reai-site` (`store
 
 ## Local workflow & checks
 
-Run `npm ci`, then `npm run dev` to preview locally right away:
+Install [Wrangler](https://developers.cloudflare.com/workers/wrangler/) once with `npm install --global wrangler@latest`, then run `npm run dev` to preview locally right away:
 - Without `.dev.vars`, `npm run dev` automatically starts a built-in local mock Site API so you can develop and test routes immediately with zero credentials (`PORT=8788 npm run dev` or `npm run dev:mock` also work).
 - To preview your real ReAI store catalog locally, copy `.dev.vars.example` to ignored `.dev.vars` and paste a read-only `PREVIEW` `REAI_SITE_CREDENTIAL`.
 - Run `npm run check` before publishing (runs the pinned `reai-site-lint` Go binary via `tools/lint.mjs`, tests, offline rendered-HTML lint via `npm run check:rendered`, and `wrangler deploy --dry-run`). Run `npm run lint -- -links` to also verify external `https://` links.

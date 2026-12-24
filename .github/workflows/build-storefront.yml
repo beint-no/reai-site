@@ -82,8 +82,8 @@ jobs:
           if (!request.ok) throw new Error('Deployment request failed: ' + request.status);
           // ReAI deploys from its own repository. Wait, so this check shows whether it worked.
           const deadline = Date.now() + 240_000;
-          while (Date.now() < deadline) {
-            await new Promise(resolve => setTimeout(resolve, 3_000));
+          for (let wait = 10_000; Date.now() < deadline; wait = 1_000) {
+            await new Promise(resolve => setTimeout(resolve, wait));
             const response = await call('result').catch(() => null);
             if (!response?.ok) continue;
             const { conclusion, url } = await response.json();

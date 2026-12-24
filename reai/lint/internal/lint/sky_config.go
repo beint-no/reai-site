@@ -11,16 +11,6 @@ func isSkyConfig(w WranglerConfig) bool {
 	return filepath.Base(w.RelPath) == "sky.toml"
 }
 
-// deploysWithSky reports whether the repository's Workers are deployed with sky, which needs no npm packages.
-func deploysWithSky(repo *RepoContext) bool {
-	for _, w := range repo.Wranglers {
-		if isSkyConfig(w) {
-			return true
-		}
-	}
-	return false
-}
-
 func parseSkyConfig(rel, abs string, data []byte) WranglerConfig {
 	cfg := WranglerConfig{RelPath: rel, AbsPath: abs, Raw: string(data), IsTemplate: strings.HasPrefix(rel, "templates/")}
 	c, err := config.Load(abs)

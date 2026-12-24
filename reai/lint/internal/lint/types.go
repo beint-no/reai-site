@@ -16,10 +16,8 @@ const (
 
 // FleetPolicy holds the fleet-wide baseline versions and invariants checked across repositories.
 type FleetPolicy struct {
-	WranglerVersion     string
 	WorkersTypesVersion string
 	MinCompatDate       string
-	ExpectedWorkerd     string
 	MinNodeVersion      string
 	MinNpmVersion       string
 	DependabotCron      string
@@ -28,10 +26,8 @@ type FleetPolicy struct {
 // DefaultPolicy returns the current Respiro customer-sites fleet baseline.
 func DefaultPolicy() FleetPolicy {
 	return FleetPolicy{
-		WranglerVersion:     "4.176.0",
 		WorkersTypesVersion: "5.20261217.1",
 		MinCompatDate:       "2026-12-16",
-		ExpectedWorkerd:     "1.20261216.1",
 		MinNodeVersion:      "26.15.1",
 		MinNpmVersion:       "12.2.3",
 		DependabotCron:      "0 4 1 1,7 *",
@@ -138,7 +134,6 @@ type PackageJSON struct {
 	Dependencies    map[string]string
 	DevDependencies map[string]string
 	Scripts         map[string]string
-	AllowScripts    map[string]bool
 	ParseErr        error
 }
 

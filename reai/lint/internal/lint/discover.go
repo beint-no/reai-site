@@ -608,7 +608,6 @@ func parsePackageJSON(rel string, data []byte) *PackageJSON {
 		Dependencies    map[string]string `json:"dependencies"`
 		DevDependencies map[string]string `json:"devDependencies"`
 		Scripts         map[string]string `json:"scripts"`
-		AllowScripts    map[string]bool   `json:"allowScripts"`
 	}
 	pkg := &PackageJSON{RelPath: rel}
 	if err := jsonv2.Unmarshal(data, &raw); err != nil {
@@ -623,7 +622,6 @@ func parsePackageJSON(rel string, data []byte) *PackageJSON {
 	pkg.Dependencies = raw.Dependencies
 	pkg.DevDependencies = raw.DevDependencies
 	pkg.Scripts = raw.Scripts
-	pkg.AllowScripts = raw.AllowScripts
 	return pkg
 }
 
