@@ -117,6 +117,9 @@ func loadPublicRedirects(repo *RepoContext, pubRoot string) []string {
 			sources = append(sources, fields[0])
 		}
 	}
+	if err := sc.Err(); err != nil {
+		return nil
+	}
 	return sources
 }
 
@@ -161,6 +164,9 @@ func loadStaticRedirectMap(repo *RepoContext, pubRoot string) map[string]string 
 				out[trimmed] = dst
 			}
 		}
+	}
+	if err := sc.Err(); err != nil {
+		return nil
 	}
 	return out
 }

@@ -373,7 +373,7 @@ func (r *RepoContext) computeActiveWorkerCodeLower(w WranglerConfig, siteOnly bo
 		b.WriteString(sf.Content)
 
 		dir := path.Dir(cur)
-		for _, m := range relativeJSImportRe.FindAllStringSubmatch(sf.Content, -1) {
+		for m := range relativeJSImportRe.AllStringSubmatch(sf.Content) {
 			if len(m) < 2 {
 				continue
 			}

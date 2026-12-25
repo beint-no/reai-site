@@ -51,10 +51,7 @@ func liveRules() []Rule {
 				}
 
 				for _, t := range targets {
-					t := t
-					wg.Add(1)
-					go func() {
-						defer wg.Done()
+					wg.Go(func() {
 						if t.ApexDomain != "" {
 							checkApex(client, t, add)
 						}
@@ -64,7 +61,7 @@ func liveRules() []Rule {
 						if t.WorkersDev != "" {
 							checkWorkersDev(client, t, t.ApexDomain == "", add)
 						}
-					}()
+					})
 				}
 				wg.Wait()
 				return findings
@@ -172,16 +169,16 @@ func extractLocalAssetURLs(baseURL, html string) []string {
 			out = append(out, s)
 		}
 	}
-	for _, m := range liveAssetAttrRe.FindAllStringSubmatch(html, -1) {
+	for m := range liveAssetAttrRe.AllStringSubmatch(html) {
 		if len(m) >= 2 {
 			addRef(m[1])
 		}
 	}
-	for _, m := range liveAssetSrcsetRe.FindAllStringSubmatch(html, -1) {
+	for m := range liveAssetSrcsetRe.AllStringSubmatch(html) {
 		if len(m) < 2 {
 			continue
 		}
-		for _, part := range strings.Split(m[1], ",") {
+		for part := range strings.SplitSeq(m[1], ",") {
 			fields := strings.Fields(part)
 			if len(fields) > 0 {
 				addRef(fields[0])
@@ -199,7 +196,6 @@ func checkHomepageAssets(client *http.Client, baseURL, html string, t liveTarget
 	sem := make(chan struct{}, 6)
 	var wg sync.WaitGroup
 	for _, assetURL := range assets {
-		assetURL := assetURL
 		wg.Add(1)
 		sem <- struct{}{}
 		go func() {

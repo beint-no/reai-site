@@ -418,7 +418,7 @@ func assetRules() []Rule {
 						if !strings.Contains(f.Content, `="/`) && !strings.Contains(f.Content, `='/`) {
 							continue
 						}
-						for _, m := range staticLocalAssetRefRe.FindAllStringSubmatchIndex(f.Content, -1) {
+						for m := range staticLocalAssetRefRe.AllStringSubmatchIndex(f.Content) {
 							ref := f.Content[m[2]:m[3]]
 							if strings.Contains(ref, "${") || strings.Contains(ref, "{{") {
 								continue

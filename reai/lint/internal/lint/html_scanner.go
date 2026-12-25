@@ -1584,7 +1584,7 @@ func appendIDRefs(dst []idRefAttr, attr, val string, line int) []idRefAttr {
 	if strings.Contains(val, "${") || strings.Contains(val, "{{") {
 		return dst
 	}
-	for _, tok := range strings.Fields(val) {
+	for tok := range strings.FieldsSeq(val) {
 		if tok != "" {
 			dst = append(dst, idRefAttr{attr: attr, id: tok, line: line})
 		}

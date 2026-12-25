@@ -194,8 +194,8 @@ func workerRules() []Rule {
 						hosts[strings.ToLower(h)] = true
 					}
 					for h := range hosts {
-						if strings.HasPrefix(h, "www.") {
-							apex := strings.TrimPrefix(h, "www.")
+						if after, ok := strings.CutPrefix(h, "www."); ok {
+							apex := after
 							if hosts[apex] {
 								dualDomains = append(dualDomains, apex)
 							}
@@ -561,11 +561,8 @@ func workerRules() []Rule {
 					if !strings.Contains(src.Content, "fetch(") || !strings.Contains(src.Content, "https://") {
 						continue
 					}
-					for _, loc := range externalHTTPSFetchRe.FindAllStringIndex(src.Content, -1) {
-						end := max(loc[0]+320, callEnd(src.Content, loc[0]))
-						if end > len(src.Content) {
-							end = len(src.Content)
-						}
+					for loc := range externalHTTPSFetchRe.AllStringIndex(src.Content) {
+						end := min(max(loc[0]+320, callEnd(src.Content, loc[0])), len(src.Content))
 						window := strings.ToLower(src.Content[loc[0]:end])
 						if !strings.Contains(window, "signal") && !strings.Contains(window, "timeout") {
 							out = append(out, Finding{
@@ -913,7 +910,7 @@ func workerRules() []Rule {
 					if !strings.Contains(f.Content, ".json(") {
 						continue
 					}
-					for _, loc := range requestJsonCallRe.FindAllStringIndex(f.Content, -1) {
+					for loc := range requestJsonCallRe.AllStringIndex(f.Content) {
 						start, end := loc[0], loc[1]
 						lineStart := strings.LastIndexByte(f.Content[:start], '\n') + 1
 						trimmedLine := strings.TrimSpace(f.Content[lineStart:start])
@@ -1000,7 +997,7 @@ func workerRules() []Rule {
 				}
 				// Check whether site Worker CSP explicitly sets img-src without allowing data:.
 				imgSrcBlocksData := false
-				for _, m := range cspImgSrcDirectiveRe.FindAllStringSubmatch(repo.SiteWorkerCode(), -1) {
+				for m := range cspImgSrcDirectiveRe.AllStringSubmatch(repo.SiteWorkerCode()) {
 					if len(m) >= 2 && !strings.Contains(strings.ToLower(m[1]), "data:") {
 						imgSrcBlocksData = true
 						break
@@ -1050,7 +1047,7 @@ func workerRules() []Rule {
 						continue
 					}
 					code := repo.ActiveSiteWorkerCodeLower(w)
-					for _, m := range nodeBuiltinImportRe.FindAllStringSubmatch(code, -1) {
+					for m := range nodeBuiltinImportRe.AllStringSubmatch(code) {
 						if len(m) < 2 {
 							continue
 						}
@@ -1082,7 +1079,7 @@ func workerRules() []Rule {
 					if isVendoredReaiPath(f.RelPath) || strings.Contains(f.RelPath, ".test.") {
 						continue
 					}
-					for _, m := range rawSecretCompareRe.FindAllStringSubmatchIndex(f.Content, -1) {
+					for m := range rawSecretCompareRe.AllStringSubmatchIndex(f.Content) {
 						if len(m) < 6 {
 							continue
 						}
@@ -1138,7 +1135,7 @@ func workerRules() []Rule {
 					if isVendoredReaiPath(f.RelPath) || strings.Contains(f.RelPath, ".test.") {
 						continue
 					}
-					for _, m := range d1PrepareTemplateRe.FindAllStringSubmatchIndex(f.Content, -1) {
+					for m := range d1PrepareTemplateRe.AllStringSubmatchIndex(f.Content) {
 						if len(m) < 4 {
 							continue
 						}
@@ -1201,7 +1198,7 @@ func workerRules() []Rule {
 					if !strings.Contains(f.Content, "Math.random") {
 						continue
 					}
-					for _, loc := range mathRandomSecLineRe.FindAllStringIndex(f.Content, -1) {
+					for loc := range mathRandomSecLineRe.AllStringIndex(f.Content) {
 						lineStart := strings.LastIndexByte(f.Content[:loc[0]], '\n') + 1
 						trimmed := strings.TrimSpace(f.Content[lineStart:loc[0]])
 						if strings.HasPrefix(trimmed, "//") || strings.HasPrefix(trimmed, "*") {

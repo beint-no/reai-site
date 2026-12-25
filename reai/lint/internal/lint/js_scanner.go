@@ -34,7 +34,7 @@ func checkJSLocalImports(repo *RepoContext, f SourceFile, dirCache map[string]ma
 		return entries[base]
 	}
 	seen := map[string]bool{}
-	for _, m := range esmRelativeImportRe.FindAllStringSubmatchIndex(f.Content, -1) {
+	for m := range esmRelativeImportRe.AllStringSubmatchIndex(f.Content) {
 		var spec string
 		var pos int
 		if m[2] >= 0 {
