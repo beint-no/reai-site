@@ -789,8 +789,9 @@ func assetRules() []Rule {
 				var out []Finding
 				for _, f := range repo.HeadersFiles {
 					currentPattern := ""
-					for idx, raw := range strings.Split(f.Content, "\n") {
-						lineNo := idx + 1
+					lineNo := 0
+					for raw := range strings.SplitSeq(f.Content, "\n") {
+						lineNo++
 						trimmed := strings.TrimSpace(raw)
 						if trimmed == "" || strings.HasPrefix(trimmed, "#") {
 							continue
@@ -804,7 +805,7 @@ func assetRules() []Rule {
 						}
 						name, val, hasColon := strings.Cut(trimmed, ":")
 						if hasColon && strings.EqualFold(strings.TrimSpace(name), "Cache-Control") &&
-							strings.Contains(strings.ToLower(val), "immutable") {
+							containsFoldASCII(val, "immutable") {
 							out = append(out, Finding{
 								Rule:     "assets/headers-no-immutable-html",
 								Severity: SeverityError,
@@ -831,8 +832,9 @@ func assetRules() []Rule {
 				var out []Finding
 				for _, f := range repo.HeadersFiles {
 					currentPattern := ""
-					for idx, raw := range strings.Split(f.Content, "\n") {
-						lineNo := idx + 1
+					lineNo := 0
+					for raw := range strings.SplitSeq(f.Content, "\n") {
+						lineNo++
 						trimmed := strings.TrimSpace(raw)
 						if trimmed == "" || strings.HasPrefix(trimmed, "#") {
 							continue
@@ -846,7 +848,7 @@ func assetRules() []Rule {
 						}
 						name, val, hasColon := strings.Cut(trimmed, ":")
 						if hasColon && strings.EqualFold(strings.TrimSpace(name), "X-Robots-Tag") &&
-							strings.Contains(strings.ToLower(val), "noindex") {
+							containsFoldASCII(val, "noindex") {
 							out = append(out, Finding{
 								Rule:     "assets/headers-no-noindex-on-live-domain",
 								Severity: SeverityError,
@@ -889,8 +891,9 @@ func assetRules() []Rule {
 						hasCredentials = false
 						wildcardLine = 0
 					}
-					for idx, raw := range strings.Split(f.Content, "\n") {
-						lineNo := idx + 1
+					lineNo := 0
+					for raw := range strings.SplitSeq(f.Content, "\n") {
+						lineNo++
 						trimmed := strings.TrimSpace(raw)
 						if trimmed == "" || strings.HasPrefix(trimmed, "#") {
 							continue
@@ -907,7 +910,7 @@ func assetRules() []Rule {
 						hName := strings.TrimSpace(name)
 						hVal := strings.TrimSpace(val)
 						if strings.EqualFold(hName, "Content-Security-Policy") &&
-							strings.Contains(strings.ToLower(hVal), "'unsafe-eval'") {
+							containsFoldASCII(hVal, "'unsafe-eval'") {
 							out = append(out, Finding{
 								Rule:     "assets/headers-security",
 								Severity: SeverityError,
@@ -963,14 +966,16 @@ func assetRules() []Rule {
 					}
 				}
 				checkLineLength := func(f SourceFile, limit int, limitText string) {
-					for idx, raw := range strings.Split(f.Content, "\n") {
+					lineNo := 0
+					for raw := range strings.SplitSeq(f.Content, "\n") {
+						lineNo++
 						if len(raw) > limit {
 							out = append(out, Finding{
 								Rule:     "wrangler/assets-limits",
 								Severity: SeverityError,
 								Repo:     repo.Name,
 								File:     f.RelPath,
-								Line:     idx + 1,
+								Line:     lineNo,
 								Message:  fmt.Sprintf("line is %d characters (exceeds Cloudflare's %s-character limit)", len(raw), limitText),
 								Hint:     fmt.Sprintf("shorten the rule line to %s characters or fewer", limitText),
 							})

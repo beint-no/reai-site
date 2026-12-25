@@ -231,7 +231,7 @@ func checkApex(client *http.Client, t liveTarget, add func(Finding)) {
 		return
 	}
 	hsts := resp.Header.Get("Strict-Transport-Security")
-	if !strings.Contains(strings.ToLower(hsts), "max-age=") {
+	if !containsFoldASCII(hsts, "max-age=") {
 		add(Finding{Rule: "live/http-checks", Severity: SeverityError, Repo: t.Repo, File: pageURL, Message: "missing Strict-Transport-Security header", Hint: "wrap Worker responses with `finalizeResponse(response, request)` from `@reai/site-sdk` and redeploy"})
 	}
 	if !strings.EqualFold(resp.Header.Get("X-Content-Type-Options"), "nosniff") {
@@ -274,12 +274,12 @@ func checkWorkersDev(client *http.Client, t liveTarget, checkAssets bool, add fu
 	if resp.StatusCode != http.StatusOK {
 		add(Finding{Rule: "live/http-checks", Severity: SeverityError, Repo: t.Repo, File: pageURL, Message: fmt.Sprintf("workers.dev expected HTTP 200, got %d", resp.StatusCode), Hint: "inspect Cloudflare Worker logs and ensure the preview Worker serves HTTP 200"})
 	}
-	xrt := strings.ToLower(resp.Header.Get("X-Robots-Tag"))
-	if !strings.Contains(xrt, "noindex") {
-		add(Finding{Rule: "live/http-checks", Severity: SeverityError, Repo: t.Repo, File: pageURL, Message: fmt.Sprintf("workers.dev response missing X-Robots-Tag noindex (got %q)", resp.Header.Get("X-Robots-Tag")), Hint: "use `finalizeResponse(response, request)` from `@reai/site-sdk` so *.workers.dev sets `X-Robots-Tag: noindex, nofollow`"})
+	xrt := resp.Header.Get("X-Robots-Tag")
+	if !containsFoldASCII(xrt, "noindex") {
+		add(Finding{Rule: "live/http-checks", Severity: SeverityError, Repo: t.Repo, File: pageURL, Message: fmt.Sprintf("workers.dev response missing X-Robots-Tag noindex (got %q)", xrt), Hint: "use `finalizeResponse(response, request)` from `@reai/site-sdk` so *.workers.dev sets `X-Robots-Tag: noindex, nofollow`"})
 	}
 	hsts := resp.Header.Get("Strict-Transport-Security")
-	if !strings.Contains(strings.ToLower(hsts), "max-age=") {
+	if !containsFoldASCII(hsts, "max-age=") {
 		add(Finding{Rule: "live/http-checks", Severity: SeverityError, Repo: t.Repo, File: pageURL, Message: "workers.dev response missing Strict-Transport-Security header", Hint: "use `finalizeResponse(response, request)` from `@reai/site-sdk` and redeploy"})
 	}
 	if !strings.EqualFold(resp.Header.Get("X-Content-Type-Options"), "nosniff") {

@@ -1236,7 +1236,7 @@ func scanHTMLFile(repo *RepoContext, f SourceFile, rulePrefix string, out []Find
 									}
 								}
 							} else if len(body) > 0 && isExecutableScriptType(scriptType) &&
-								!strings.Contains(strings.ToLower(s[lt:i]), "nonce=") &&
+								!containsFoldASCII(s[lt:i], "nonce=") &&
 								ruleEnabled("html/no-inline-script", rulePrefix) {
 								out = append(out, Finding{
 									Rule:     "html/no-inline-script",

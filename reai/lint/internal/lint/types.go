@@ -189,12 +189,9 @@ type RepoContext struct {
 	LicenseFiles  []string
 	GHPagesFiles  []string
 
-	cachedWorkerCode          string
-	cachedWorkerCodeLower     string
 	cachedSiteWorkerCode      string
 	cachedSiteWorkerCodeLower string
 	cachedWorkerCodeReady     bool
-	cachedActiveCode          map[string]string
 	cachedActiveSiteCode      map[string]string
 }
 
@@ -218,7 +215,7 @@ func (r *RepoContext) HasSiteAPI() bool {
 	return false
 }
 
-// Finalize pre-computes combined Worker code once per repository so worker rules avoid repeated allocations.
+// Finalize pre-computes combined site-owned Worker code once per repository so worker rules avoid repeated allocations.
 func (r *RepoContext) Finalize() {
 	if len(r.WorkerSources) == 0 {
 		r.cachedWorkerCodeReady = true
@@ -226,16 +223,13 @@ func (r *RepoContext) Finalize() {
 	}
 	total := 0
 	for _, s := range r.WorkerSources {
-		total += len(s.RelPath) + len(s.Content) + 12
+		if !isVendoredReaiPath(s.RelPath) {
+			total += len(s.RelPath) + len(s.Content) + 12
+		}
 	}
-	var b strings.Builder
-	b.Grow(total)
 	var siteB strings.Builder
+	siteB.Grow(total)
 	for _, s := range r.WorkerSources {
-		b.WriteString("\n// FILE: ")
-		b.WriteString(s.RelPath)
-		b.WriteString("\n")
-		b.WriteString(s.Content)
 		if !isVendoredReaiPath(s.RelPath) {
 			siteB.WriteString("\n// FILE: ")
 			siteB.WriteString(s.RelPath)
@@ -243,20 +237,16 @@ func (r *RepoContext) Finalize() {
 			siteB.WriteString(s.Content)
 		}
 	}
-	r.cachedWorkerCode = b.String()
-	r.cachedWorkerCodeLower = strings.ToLower(r.cachedWorkerCode)
 	r.cachedSiteWorkerCode = siteB.String()
 	r.cachedSiteWorkerCodeLower = strings.ToLower(r.cachedSiteWorkerCode)
 	r.cachedWorkerCodeReady = true
 	if len(r.Wranglers) > 0 {
-		r.cachedActiveCode = make(map[string]string, len(r.Wranglers))
 		r.cachedActiveSiteCode = make(map[string]string, len(r.Wranglers))
 		for _, w := range r.Wranglers {
 			if w.ParseErr == nil && !w.IsLegacy && !w.IsAlias && !w.IsTemplate && w.Main != "" {
 				key := w.RelPath + "|" + w.Main
-				if _, exists := r.cachedActiveCode[key]; !exists {
-					r.cachedActiveCode[key] = r.computeActiveWorkerCodeLower(w, false)
-					r.cachedActiveSiteCode[key] = r.computeActiveWorkerCodeLower(w, true)
+				if _, exists := r.cachedActiveSiteCode[key]; !exists {
+					r.cachedActiveSiteCode[key] = r.computeActiveSiteWorkerCodeLower(w)
 				}
 			}
 		}
@@ -301,49 +291,12 @@ func (r *RepoContext) ActiveSiteWorkerCodeLower(w WranglerConfig) string {
 			return cached
 		}
 	}
-	return r.computeActiveWorkerCodeLower(w, true)
-}
-
-// AllWorkerCode returns concatenated JS/MJS worker code (cached when Finalize was called).
-func (r *RepoContext) AllWorkerCode() string {
-	if r.cachedWorkerCodeReady {
-		return r.cachedWorkerCode
-	}
-	var b strings.Builder
-	for _, s := range r.WorkerSources {
-		b.WriteString("\n// FILE: ")
-		b.WriteString(s.RelPath)
-		b.WriteString("\n")
-		b.WriteString(s.Content)
-	}
-	return b.String()
-}
-
-// AllWorkerCodeLower returns lowercased concatenated JS/MJS worker code (cached when Finalize was called).
-func (r *RepoContext) AllWorkerCodeLower() string {
-	if r.cachedWorkerCodeReady {
-		return r.cachedWorkerCodeLower
-	}
-	return strings.ToLower(r.AllWorkerCode())
+	return r.computeActiveSiteWorkerCodeLower(w)
 }
 
 var relativeJSImportRe = regexp.MustCompile(`(?m)(?:from|import)\s*\(?\s*["'](\.[^"']+)["']`)
 
-// ActiveWorkerCodeLower returns lowercased JS/MJS code reachable from w.Main via relative imports.
-// Falls back to AllWorkerCodeLower if w.Main is empty or not present in WorkerSources.
-func (r *RepoContext) ActiveWorkerCodeLower(w WranglerConfig) string {
-	if w.Main == "" || len(r.WorkerSources) == 0 {
-		return r.AllWorkerCodeLower()
-	}
-	if r.cachedActiveCode != nil {
-		if cached, ok := r.cachedActiveCode[w.RelPath+"|"+w.Main]; ok {
-			return cached
-		}
-	}
-	return r.computeActiveWorkerCodeLower(w, false)
-}
-
-func (r *RepoContext) computeActiveWorkerCodeLower(w WranglerConfig, siteOnly bool) string {
+func (r *RepoContext) computeActiveSiteWorkerCodeLower(w WranglerConfig) string {
 	byPath := make(map[string]SourceFile, len(r.WorkerSources))
 	for _, s := range r.WorkerSources {
 		byPath[path.Clean(strings.ReplaceAll(s.RelPath, "\\", "/"))] = s
@@ -351,10 +304,7 @@ func (r *RepoContext) computeActiveWorkerCodeLower(w WranglerConfig, siteOnly bo
 	baseDir := path.Dir(strings.ReplaceAll(w.RelPath, "\\", "/"))
 	entry := path.Clean(path.Join(baseDir, strings.ReplaceAll(w.Main, "\\", "/")))
 	if _, ok := byPath[entry]; !ok {
-		if siteOnly {
-			return r.SiteWorkerCodeLower()
-		}
-		return r.AllWorkerCodeLower()
+		return r.SiteWorkerCodeLower()
 	}
 
 	visited := map[string]bool{entry: true}
@@ -363,7 +313,7 @@ func (r *RepoContext) computeActiveWorkerCodeLower(w WranglerConfig, siteOnly bo
 	for len(queue) > 0 {
 		cur := queue[0]
 		queue = queue[1:]
-		if siteOnly && isVendoredReaiPath(cur) {
+		if isVendoredReaiPath(cur) {
 			continue
 		}
 		sf := byPath[cur]
@@ -381,7 +331,7 @@ func (r *RepoContext) computeActiveWorkerCodeLower(w WranglerConfig, siteOnly bo
 			candidates := []string{target, target + ".js", target + ".mjs", target + "/index.mjs", target + "/index.js"}
 			for _, cand := range candidates {
 				if _, ok := byPath[cand]; ok && !visited[cand] {
-					if siteOnly && isVendoredReaiPath(cand) {
+					if isVendoredReaiPath(cand) {
 						continue
 					}
 					visited[cand] = true
