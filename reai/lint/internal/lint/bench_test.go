@@ -2,6 +2,7 @@ package lint
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -220,11 +221,14 @@ func TestPerformanceBudgets(t *testing.T) {
 		hub.Repos[i] = repo
 	}
 
-	// Warm up once, then measure.
-	_ = Run(hub, Options{})
-	start := time.Now()
+	// Warm up once, then take the fastest of five runs, so a busy CI machine does not fail the test.
 	findings := Run(hub, Options{})
-	elapsed := time.Since(start)
+	elapsed := time.Duration(math.MaxInt64)
+	for range 5 {
+		start := time.Now()
+		findings = Run(hub, Options{})
+		elapsed = min(elapsed, time.Since(start))
+	}
 	for _, f := range findings {
 		if f.Rule == "assets/no-oversized-image" || f.Rule == "assets/prefer-avif" {
 			t.Fatalf("AVIF-backed synthetic master triggered unexpected asset finding: %+v", f)

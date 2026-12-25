@@ -43,8 +43,8 @@ func TestVersionQuery(t *testing.T) {
 		`<img src="/hero.avif?v=2">`:        false,
 		`https://x.no/player.js?video=1`:    false,
 	} {
-		if got := versionQueryRe.MatchString(s); got != want {
-			t.Errorf("versionQueryRe on %q = %v", s, got)
+		if got := findVersionQuery(s) != nil; got != want {
+			t.Errorf("findVersionQuery on %q = %v", s, got)
 		}
 	}
 }
