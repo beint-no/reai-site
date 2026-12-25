@@ -47,6 +47,20 @@ wrangler d1 migrations apply DB --local
 
 A pull request preview reads and writes the live database but does not run migrations. Merge a new table or column first, then the code that uses it. That order also keeps the live site working while it updates.
 
+## Sites in the customer's own Cloudflare account
+
+These use the same shared build and `.github/workflows/deploy.yml`, with one extra setting:
+
+```yaml
+    with:
+      directory: sites/example
+      token_environment: production
+```
+
+- `token_environment` names a GitHub environment that only `main` may use and that holds `CLOUDFLARE_API_TOKEN` for the customer's account. Set `account_id` in `wrangler.jsonc`.
+- **A push to `main`** runs new database migrations and goes live. The deploy uses every setting in `wrangler.jsonc`, including routes, cron triggers and email.
+- **A pull request** is built and tested, but gets no URL.
+
 ## Deploying independently
 
 1. Register the Worker's custom domain and preview domain on the Site in ReAI.

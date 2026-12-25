@@ -2,6 +2,9 @@
 # request becomes an unpublished version of the same Worker with its own URL. Every managed
 # site calls this from its own .github/workflows/deploy.yml, pinned to a commit, so a change
 # here reaches a site when that site updates its pin.
+#
+# A site in the customer's own Cloudflare account sets token_environment. It is deployed from
+# its own repository, and a pull request is built and tested but gets no URL.
 name: Build managed site
 
 on:
@@ -11,6 +14,10 @@ on:
         description: Directory with the site's wrangler.jsonc
         type: string
         default: .
+      token_environment:
+        description: GitHub environment with CLOUDFLARE_API_TOKEN, for a site in the customer's own Cloudflare account
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -23,7 +30,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment:
-      name: ${{ github.event_name == 'pull_request' && 'preview' || 'production' }}
+      name: ${{ !inputs.token_environment && (github.event_name == 'pull_request' && 'preview' || 'production') || '' }}
       url: ${{ steps.deploy.outputs.url }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -55,6 +62,21 @@ jobs:
           sky inspect "$DIRECTORY" --json > "$out/config.json"
           cp -R "$DIRECTORY/$(jq -er .assets.directory "$out/config.json")" "$out/assets"
           if [ -d migrations ]; then cp -R migrations "$out/migrations"; fi
+      # The built site with its own settings, ready to deploy without running anything from the repository.
+      - name: Write deploy configuration
+        if: inputs.token_environment
+        env:
+          DIRECTORY: ${{ inputs.directory }}
+        run: |
+          out="$RUNNER_TEMP/storefront"
+          jq -e 'if .account_id then . else error("Set account_id in wrangler.jsonc") end
+            | .main = "worker/worker.js" | .no_bundle = true | .assets.directory = "assets"
+            | .triggers.crons = (.crons // [])
+            | if .secrets then .secrets = {required: .secrets} else . end
+            | if .d1_databases then .d1_databases |= map(if .migrations_dir then .migrations_dir = "migrations-" + .binding else . end) else . end
+            | del(.dir, .config_file, .format, .build_command, .crons)' "$out/config.json" > "$out/wrangler.jsonc"
+          jq -r '.d1_databases[]? | select(.migrations_dir) | "\(.binding) \(.migrations_dir)"' "$out/config.json" |
+            while read -r binding migrations; do cp -R "$DIRECTORY/$migrations" "$out/migrations-$binding"; done
       - name: Test
         run: node --test --test-reporter=dot
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -65,6 +87,7 @@ jobs:
           retention-days: 7
       - name: Deploy
         id: deploy
+        if: ${{ !inputs.token_environment }}
         run: |
           node --input-type=module <<'JS'
           import { appendFileSync } from 'node:fs';
@@ -96,3 +119,45 @@ jobs:
           }
           throw new Error('No deployment result within four minutes');
           JS
+
+  # Only this job gets the customer's Cloudflare token, and it runs no code from the repository.
+  own-account:
+    name: deploy
+    if: inputs.token_environment && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: ${{ inputs.token_environment }}
+      url: ${{ steps.deploy.outputs.url }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: storefront
+          path: site
+      # sky applies pending D1 migrations before the new version goes live.
+      - name: Deploy
+        id: deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          SKY_VERSION: v1.4.1
+          SKY_SHA256: 3fc42bf73423f6ff8c1f863ba601543a9a2286feaf385625db81f410da5ac0b7
+        run: |
+          curl -fsSL --retry 3 --retry-all-errors -o sky "https://github.com/beint-no/sky/releases/download/$SKY_VERSION/sky-linux-amd64"
+          echo "$SKY_SHA256  sky" | sha256sum --check --quiet
+          chmod +x sky
+          ./sky deploy site --json | tee deployed.json
+          url=$(jq -er '([.urls[] | select(contains(".workers.dev") | not)] + .urls)[0]
+            | rtrimstr("/*") | if startswith("https://") then . else "https://" + . end' deployed.json)
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+      # A Worker that crashes on every request still uploads fine.
+      - name: Check that the site answers
+        env:
+          URL: ${{ steps.deploy.outputs.url }}
+        run: |
+          for attempt in 1 2 3 4 5; do
+            status=$(curl -sL -m 10 -o /dev/null -w '%{http_code}' "$URL/" || true)
+            case "$status" in 500|503) sleep 2 ;; *) echo "$URL answers $status"; exit 0 ;; esac
+          done
+          echo "::error::The new version is live, but $URL/ answers $status"
+          exit 1
