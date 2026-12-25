@@ -6,7 +6,7 @@
  * - www -> apex 301 canonical redirects (preserving path and query string)
  * - *.workers.dev X-Robots-Tag noindex and Disallow-all /robots.txt
  * - HTTPS-only HSTS, CSP, X-Content-Type-Options, Referrer-Policy, Permissions-Policy
- * - Separate cache headers for immutable static assets vs HTML pages, with no-store on errors
+ * - Separate cache headers for CSS and JavaScript, other static assets and HTML pages, with no-store on errors
  */
 
 import {
@@ -16,6 +16,7 @@ import {
   handleCanonicalRedirect,
   handleWorkersDevRobots,
 } from "./security.mjs";
+import { assetCacheControl } from "./response.mjs";
 
 const DEFAULT_STATIC_ASSET_RE =
   /\.(?:avif|css|eot|gif|ico|jpe?g|js|json|map|mp4|ogg|otf|png|svg|ttf|webm|webp|woff2?)$/i;
@@ -116,7 +117,7 @@ export function createStaticSiteWorker({
       } else if (response.ok || response.status === 304) {
         const existingCache = headers.get("Cache-Control") || "";
         if (!existingCache || existingCache.includes("max-age=0")) {
-          headers.set("Cache-Control", immutablePath(url.pathname) ? assetCache : pageCache);
+          headers.set("Cache-Control", assetCacheControl(url.pathname, immutablePath(url.pathname) ? assetCache : pageCache));
         }
       } else {
         headers.set("Cache-Control", "no-store");

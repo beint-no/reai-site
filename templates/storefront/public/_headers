@@ -7,15 +7,12 @@
   X-Content-Type-Options: nosniff
 
 /assets/*
-  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
   X-Content-Type-Options: nosniff
 
 /styles.css
-  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
   X-Content-Type-Options: nosniff
 
 /store.js
-  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
   X-Content-Type-Options: nosniff
 
 /storefront-hero.avif
