@@ -25,9 +25,7 @@ const DEFAULT_SPECULATION_EXCLUDE = [
   ]),
 ];
 
-/** Links that do something when opened, such as choosing a market or logging out. */
-const NO_PREFETCH_LINKS =
-  '[rel~=nofollow], [download], [data-no-prefetch], [href*="market="], [href*="country="], [href*="logout"]';
+const NO_PREFETCH_LINKS = '[rel~=nofollow], [download], [data-no-prefetch], [href*="logout"]';
 
 /**
  * Build an RFC 8288 `Link` preload header string for Cloudflare 103 Early Hints.
