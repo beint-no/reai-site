@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/beint-no/reai-site/reai/lint/internal/lint"
@@ -13,6 +14,20 @@ import (
 
 // Version is overridden at release build time via -ldflags "-X main.Version=...".
 var Version = "dev"
+
+func readDomains(file string) (map[string][]string, error) {
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return nil, err
+	}
+	domains := map[string][]string{}
+	for line := range strings.Lines(string(data)) {
+		if fields := strings.Fields(line); len(fields) == 2 {
+			domains[fields[0]] = append(domains[fields[0]], fields[1])
+		}
+	}
+	return domains, nil
+}
 
 func main() {
 	var (
@@ -22,6 +37,7 @@ func main() {
 		repoFlag    = flag.String("repo", "", "Filter to a single repository name (e.g. budmates)")
 		ruleFlag    = flag.String("rule", "", "Filter to rules matching prefix (e.g. ci/ or worker/hsts)")
 		liveFlag    = flag.Bool("live", false, "Also run live HTTP checks against deployed domains and workers.dev URLs")
+		domainsFlag = flag.String("domains", "", "With -live: file with a repository name and a live domain per line, for domains wrangler.jsonc does not list")
 		linksFlag   = flag.Bool("links", false, "Also check external https:// links in HTML for 404/410/NXDOMAIN (network)")
 		jsonFlag    = flag.Bool("json", false, "Emit findings as JSON")
 		listRules   = flag.Bool("list-rules", false, "List all registered lint rules and exit")
@@ -81,6 +97,13 @@ func main() {
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "reai-site-lint: %v\n", err)
 		os.Exit(2)
+	}
+
+	if *domainsFlag != "" {
+		if hub.LiveDomains, err = readDomains(*domainsFlag); err != nil {
+			fmt.Fprintf(os.Stderr, "reai-site-lint: %v\n", err)
+			os.Exit(2)
+		}
 	}
 
 	findings := lint.Run(hub, lint.Options{

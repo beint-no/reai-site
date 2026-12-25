@@ -53,6 +53,8 @@ type HubContext struct {
 	Repos              []*RepoContext
 	UnmergedSubmodules []string
 	GitIndexLoaded     bool
+	// LiveDomains maps a repository to domains its wrangler.jsonc does not list (see -domains).
+	LiveDomains map[string][]string
 }
 
 // SubmoduleInfo describes a submodule entry from .gitmodules and git ls-tree.

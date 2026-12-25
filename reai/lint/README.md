@@ -18,7 +18,8 @@ Flags:
 - `-dir <path>`: lint a single standalone repo (omit to lint a customer-sites hub via `-root <path>` / `-repo <name>`)
 - `-rendered-html <path>`: include offline Worker-rendered HTML snapshots (with `-dir`)
 - `-rule <prefix>`: filter rules by prefix (e.g. `html/`, `worker/`, `live/`)
-- `-live`: run live HTTP probes against deployed domains and `*.workers.dev`
+- `-live`: check deployed domains and `*.workers.dev`, and run the `html/*` rules on a sample of up to 12 pages per domain (`live/html`), since most sites build their HTML in the Worker
+- `-domains <path>`: with `-live`, a file with `<repo> <domain>` per line for domains that ReAI attaches and `wrangler.jsonc` does not list
 - `-links`: check external `https://` links in HTML for 404/410/NXDOMAIN
 - `-json`: emit JSON findings
 - `-fail-on-warn`: exit non-zero on warnings as well as errors

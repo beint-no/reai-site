@@ -472,7 +472,7 @@ function home(site, store) {
         <p>${escapeHtml(content.heroDescription)}</p>
         <a class="button" href="/collections/all">${t.discoverProducts} <span aria-hidden="true">↗</span></a>
       </div>
-      <div class="hero-art"><img src="/storefront-hero.avif" alt="" width="1536" height="1024" fetchpriority="high"></div>
+      <div class="hero-art"><img src="/storefront-hero.avif" srcset="/assets/storefront-hero-800.avif 800w, /assets/storefront-hero-1200.avif 1200w, /storefront-hero.avif 1536w" sizes="(max-width: 580px) 75vw, (max-width: 900px) 110vw, 900px" alt="" width="1536" height="1024" fetchpriority="high"></div>
     </section>
     <section class="shell value-strip" aria-label="${t.shop}"><div><strong>${t.curatedSelection}</strong><span>${t.latestArrivals}</span></div><div><strong>${t.clearCheckout}</strong><span>${t.reviewOrder}</span></div><div><strong>${t.hereHelp}</strong><a href="/pages/contact">${t.getInTouch} <span aria-hidden="true">↗</span></a></div></section>
     ${collectionLinks ? `<section class="shell collection-section"><div class="section-heading"><span class="eyebrow">${t.collectionEyebrow}</span><h2>${t.exploreCollections}</h2><a class="text-link" href="/collections">${t.collections} ↗</a></div><div class="collection-grid">${collectionLinks}</div></section>` : ""}

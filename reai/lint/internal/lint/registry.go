@@ -26,6 +26,7 @@ func AllRules() []Rule {
 	all = append(all, ciRules()...)
 	all = append(all, workerRules()...)
 	all = append(all, frontendRules()...)
+	all = append(all, markupRules()...)
 	all = append(all, assetRules()...)
 	all = append(all, linkRules()...)
 	all = append(all, liveRules()...)

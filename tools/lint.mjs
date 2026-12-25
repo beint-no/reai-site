@@ -17,30 +17,30 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSy
 import os from "node:os";
 import path from "node:path";
 
-const LINT_VERSION = "4.5.0";
+const LINT_VERSION = "4.7.0";
 const LINT_REPO = "beint-no/reai-site";
 
 /** @type {Record<string, { asset: string, sha256: string }>} */
 const TARGETS = {
   "darwin-arm64": {
     asset: "reai-site-lint-darwin-arm64",
-    sha256: "08bca1be0c9560b081ee06dd1ef3c0d0744126fa05e957da306283b6d1d8911e",
+    sha256: "baa1db721e915f9d952151e3ac4c82a42eb2d436b6d390e74223dbbba049ccdd",
   },
   "darwin-x64": {
     asset: "reai-site-lint-darwin-amd64",
-    sha256: "bad780cc02450cbe34194b35bc9d1ded68d6d424f1969fad2c13c9f388a539ab",
+    sha256: "466c964c2cd6b8cda4d3f9abf6e0b4be55adef897de467c86045557da8408345",
   },
   "linux-x64": {
     asset: "reai-site-lint-linux-amd64",
-    sha256: "3d102ebcf40e6c74be16167c0ea213ea4f01cefc29d93e7cc394a34027bba86a",
+    sha256: "53c51939354b661e649d45a7d6b84299b69c57c93c48e908e0c735b05248ee97",
   },
   "linux-arm64": {
     asset: "reai-site-lint-linux-arm64",
-    sha256: "26b57620d64b494225b4af2fdde2be9c723355714f496440ca6857712478ec9c",
+    sha256: "afb863cbff67ba0a514b5da0e0f72ffb0dc0581bea7881e6468fcb09de619bfb",
   },
   "win32-x64": {
     asset: "reai-site-lint-windows-amd64.exe",
-    sha256: "a65f34d6ce4dd1723289c16acdc553c549fe156545e31d610b4c1ed755f4ce23",
+    sha256: "16e1ec46c14e0ed053ce70944b18c327622482b0c5270b66a12db8172c83d027",
   },
 };
 
