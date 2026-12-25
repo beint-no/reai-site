@@ -211,6 +211,9 @@ func checkHomepageAssets(client *http.Client, baseURL, html string, t liveTarget
 			if resp.StatusCode != http.StatusOK || n == 0 {
 				add(Finding{Rule: "live/http-checks", Severity: SeverityError, Repo: t.Repo, File: assetURL, Message: fmt.Sprintf("homepage asset returned HTTP %d (%d bytes)", resp.StatusCode, n), Hint: "verify the asset exists in public/ with exact matching case and redeploy the Worker"})
 			}
+			if cc := resp.Header.Get("Cache-Control"); !cssJSCacheOK(resp.Request.URL.Path, cc) {
+				add(Finding{Rule: "live/http-checks", Severity: SeverityError, Repo: t.Repo, File: assetURL, Message: fmt.Sprintf("browsers can keep this file after a deploy (Cache-Control: %s)", cc), Hint: "let CSS and JavaScript revalidate: see docs/cloudflare-deployment.md#caching"})
+			}
 		}()
 	}
 	wg.Wait()

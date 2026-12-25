@@ -7,10 +7,23 @@ Sites run on Cloudflare Workers with Static Assets. Before switching an existing
 Prefer Cloudflare Workers Static Assets features over hand-rolled Worker glue:
 
 - **`public/_redirects`**: declare static and legacy 301/302 redirects here rather than in Worker Maps (evaluated natively by `env.ASSETS.fetch(request)`).
-- **`public/_headers`**: set `Cache-Control` and `X-Content-Type-Options: nosniff` on static asset prefixes (`/images/*`, `/fonts/*`, `/assets/*`).
+- **`public/_headers`**: set `Cache-Control` and `X-Content-Type-Options: nosniff` for images and fonts (`/images/*`, `/fonts/*`). See [Caching](#caching).
 - **`not_found_handling: "404-page"`**: serve `public/404.html` automatically on misses.
 - **Selective `run_worker_first`**: exclude immutable media/fonts (`["/*", "!/images/*", "!/fonts/*", "!/assets/*"]`) so they serve from the static CDN without invoking the Worker while HTML, redirects, and `/robots.txt` still receive HSTS, CSP, canonical redirects, and `*.workers.dev` `noindex` via `createStaticSiteWorker`.
 - **Cron triggers**: declare `triggers.crons` (5-field schedules with a matching `scheduled()` handler) in `wrangler.jsonc`. ReAI-managed sites do not run cron triggers.
+
+## Caching
+
+Cloudflare keeps every static file close to the visitor and replaces it on deploy. `Cache-Control` only decides how long the visitor's **browser** keeps its own copy:
+
+| Files | `Cache-Control` | Why |
+|---|---|---|
+| CSS and JavaScript | `public, max-age=0, must-revalidate` | Cloudflare's default. The browser keeps the file but asks before using it, so a deploy shows at once. An unchanged file is not sent again. |
+| CSS and JavaScript with a content hash in the file name, such as `app.4f2a9c1e.js` | `public, max-age=31536000, immutable` | A new version gets a new name. |
+| Fonts | `public, max-age=31536000, immutable` | They do not change. Give a changed font a new name. |
+| Images | `public, max-age=86400, stale-while-revalidate=604800` | A replaced image can take a day or more to show. |
+
+So do not set `Cache-Control` for CSS and JavaScript, and do not add version numbers such as `?v=12` to their addresses. A version number is easy to forget, and during a deploy the new address can still return the old file. In a Worker, `createStaticSiteWorker`, `withAssetHeaders` and `handlePublicAssetRoutes` from the SDK follow this table, and `assetCacheControl(pathname, otherFiles)` does the same for your own code. The linter checks `_headers`, and `-live` checks what the live sites answer.
 
 ## ReAI-managed sites
 

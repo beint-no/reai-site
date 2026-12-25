@@ -8,7 +8,11 @@ import { applySecurityHeaders } from "./security.mjs";
 const STATIC_ASSET_RE =
   /\.(?:avif|css|ico|jpe?g|js|mjs|json|map|mp4|png|svg|webm|webp|woff2)$/i;
 
+const CSS_JS_RE = /\.(?:css|m?js)$/i;
+
 export const DEFAULT_PUBLIC_ASSET_CACHE = "public, max-age=86400";
+/** The browser keeps the file but asks before using it, so a deploy shows at once. Unchanged files are not sent again. */
+export const REVALIDATE_CACHE = "public, max-age=0, must-revalidate";
 export const SPECULATION_RULES_PATH = "/reai/speculation-rules.json";
 
 const DEFAULT_SPECULATION_EXCLUDE = [
@@ -147,6 +151,15 @@ export function jsonResponse(data, options) {
 }
 
 /**
+ * Cache policy for a static file: CSS and JavaScript are always checked for a new version.
+ * @param {string} pathname
+ * @param {string} otherFiles policy for images, fonts and other files
+ */
+export function assetCacheControl(pathname, otherFiles) {
+  return CSS_JS_RE.test(pathname) ? REVALIDATE_CACHE : otherFiles;
+}
+
+/**
  * Wrap an `env.ASSETS.fetch(request)` Response with baseline ReAI security headers and cache policy.
  * @param {Response} response
  * @param {Request} request
@@ -173,7 +186,7 @@ export function withAssetHeaders(response, request, options = {}) {
     headers.set(
       "Cache-Control",
       isStatic
-        ? (options.staticCacheControl ?? "public, max-age=3600, stale-while-revalidate=86400")
+        ? assetCacheControl(url.pathname, options.staticCacheControl ?? "public, max-age=3600, stale-while-revalidate=86400")
         : (options.pageCacheControl ?? "public, max-age=300, stale-while-revalidate=3600"),
     );
   } else {
@@ -189,7 +202,7 @@ export function withAssetHeaders(response, request, options = {}) {
 /**
  * Serve explicitly allowlisted public assets (such as email logos or verification files)
  * directly from `env.ASSETS` before auth/password gates, with baseline security headers
- * and explicit Cache-Control (`public, max-age=86400` by default).
+ * and explicit Cache-Control (`public, max-age=86400` by default, CSS and JavaScript always revalidate).
  *
  * Accepts either:
  * - an array/Set of exact pathnames served as-is from `env.ASSETS` (e.g. `["/email-logo.png"]`), or
@@ -233,13 +246,19 @@ export async function handlePublicAssetRoutes(request, env, routes, options = {}
     throw new Error("handlePublicAssetRoutes requires an env.ASSETS binding");
   }
   const assetUrl = new URL(assetPath, url.origin);
-  const assetRequest = new Request(assetUrl.toString(), { method: request.method });
+  const etag = request.headers.get("If-None-Match");
+  const assetRequest = new Request(assetUrl.toString(), {
+    method: request.method,
+    headers: etag ? { "If-None-Match": etag } : {},
+  });
   const response = await env.ASSETS.fetch(assetRequest);
   const headers = new Headers(response.headers);
   applySecurityHeaders(headers, options.csp ? { url, csp: options.csp } : { url });
   headers.set(
     "Cache-Control",
-    response.ok ? (options.cacheControl ?? DEFAULT_PUBLIC_ASSET_CACHE) : "no-store",
+    response.ok || response.status === 304
+      ? (options.cacheControl ?? assetCacheControl(assetPath, DEFAULT_PUBLIC_ASSET_CACHE))
+      : "no-store",
   );
   return new Response(request.method === "HEAD" ? null : response.body, {
     status: response.status,

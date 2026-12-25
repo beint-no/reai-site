@@ -4,6 +4,7 @@ import test from "node:test";
 
 import {
   DEFAULT_PUBLIC_ASSET_CACHE,
+  REVALIDATE_CACHE,
   REAI_ENV_BINDINGS,
   SPECULATION_RULES_PATH,
   ReaiPublicApiClient,
@@ -409,8 +410,10 @@ test("worker-html and worker-response escape XSS/JSON-LD, build XML sitemaps, an
     new Response("body{}", { status: 200, headers: { "Content-Type": "text/css" } }),
     new Request("https://shop.no/styles.css"),
   );
-  assert.match(assetRes.headers.get("Cache-Control") || "", /max-age=3600/);
+  assert.equal(assetRes.headers.get("Cache-Control"), REVALIDATE_CACHE);
   assert.equal(assetRes.headers.get("X-Content-Type-Options"), "nosniff");
+  const imageRes = withAssetHeaders(new Response("PNG"), new Request("https://shop.no/logo.png"));
+  assert.match(imageRes.headers.get("Cache-Control") || "", /max-age=3600/);
 });
 
 test("createStaticSiteWorker handles www redirect, workers.dev robots, security headers, caching, and beforeRequest", async () => {
@@ -446,6 +449,10 @@ test("createStaticSiteWorker handles www redirect, workers.dev robots, security 
 
   const asset = await worker.fetch(new Request("https://example.no/hero.avif"), env, {});
   assert.match(asset.headers.get("Cache-Control") || "", /max-age=3600/);
+  for (const file of ["styles.css", "app.js", "app.mjs"]) {
+    const code = await worker.fetch(new Request(`https://example.no/${file}?v=1`), env, {});
+    assert.equal(code.headers.get("Cache-Control"), REVALIDATE_CACHE);
+  }
 
   const notFound = await worker.fetch(new Request("https://example.no/missing"), env, {});
   assert.equal(notFound.status, 404);
@@ -569,6 +576,18 @@ test("handlePublicAssetRoutes serves allowlisted paths & aliases with security h
   assert.equal(hit.headers.get("X-Content-Type-Options"), "nosniff");
   assert.ok(hit.headers.get("Strict-Transport-Security"));
   assert.equal(fetched[0], "GET /assets/img/email-logo.png");
+
+  // CSS and JavaScript always revalidate, and an unchanged file is not sent again
+  const unchanged = await handlePublicAssetRoutes(
+    new Request("https://shop.no/styles.css", { headers: { "If-None-Match": '"v1"' } }),
+    { ASSETS: { async fetch(input) {
+      const etag = new Request(input).headers.get("If-None-Match");
+      return new Response(null, { status: etag === '"v1"' ? 304 : 500 });
+    } } },
+    ["/styles.css"],
+  );
+  assert.equal(unchanged?.status, 304);
+  assert.equal(unchanged?.headers.get("Cache-Control"), REVALIDATE_CACHE);
 
   // Non-matching path returns null so gate/router runs
   const miss = await handlePublicAssetRoutes(
@@ -1246,7 +1265,7 @@ test("createStaticSiteWorker and withAssetHeaders preserve caching on 304 Not Mo
     new Request("https://example.com/styles.css"),
   );
   assert.equal(wrapped304.status, 304);
-  assert.match(wrapped304.headers.get("Cache-Control") || "", /public, max-age=3600/);
+  assert.equal(wrapped304.headers.get("Cache-Control"), REVALIDATE_CACHE);
 
   const wrapped301 = withAssetHeaders(
     new Response(null, { status: 301, headers: { Location: "/new" } }),

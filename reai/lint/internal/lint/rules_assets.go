@@ -6,9 +6,12 @@ import (
 	"encoding/hex"
 	jsonv2 "encoding/json/v2"
 	"fmt"
+	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -822,6 +825,49 @@ func assetRules() []Rule {
 			},
 		},
 		{
+			ID:          "assets/css-js-revalidate",
+			Severity:    SeverityError,
+			Description: "CSS and JavaScript must not be kept by the browser without checking for a new version, unless the file name has a content hash",
+			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
+				var out []Finding
+				for _, f := range repo.HeadersFiles {
+					files := repo.PublicFiles[path.Dir(f.RelPath)]
+					pattern, lineNo := "", 0
+					for raw := range strings.SplitSeq(f.Content, "\n") {
+						lineNo++
+						trimmed := strings.TrimSpace(raw)
+						if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+							continue
+						}
+						if raw[0] != ' ' && raw[0] != '\t' {
+							pattern = trimmed
+							continue
+						}
+						name, val, _ := strings.Cut(trimmed, ":")
+						if !strings.EqualFold(strings.TrimSpace(name), "Cache-Control") {
+							continue
+						}
+						for _, file := range slices.Sorted(maps.Keys(files)) {
+							if !headerPatternMatches(pattern, file) || cssJSCacheOK(file, val) {
+								continue
+							}
+							out = append(out, Finding{
+								Rule:     "assets/css-js-revalidate",
+								Severity: SeverityError,
+								Repo:     repo.Name,
+								File:     f.RelPath,
+								Line:     lineNo,
+								Message:  fmt.Sprintf("%q lets browsers keep %s after a deploy", pattern, file),
+								Hint:     "remove Cache-Control for CSS and JavaScript; Cloudflare then makes the browser check for a new version (docs/cloudflare-deployment.md#caching)",
+							})
+							break
+						}
+					}
+				}
+				return out
+			},
+		},
+		{
 			ID:          "assets/headers-no-noindex-on-live-domain",
 			Severity:    SeverityError,
 			Description: "Prohibit X-Robots-Tag: noindex on catch-all/HTML rules in public/_headers when wrangler.jsonc binds a live custom domain",
@@ -995,6 +1041,28 @@ func assetRules() []Rule {
 }
 
 var svgScriptRe = regexp.MustCompile(`(?i)<script\b|\bon[a-z]{3,}\s*=|\bjavascript\s*:`)
+
+var (
+	cssJSRe       = regexp.MustCompile(`(?i)\.(?:css|m?js)$`)
+	hashedCSSJSRe = regexp.MustCompile(`(?i)[.-][0-9a-f]{8,}\.(?:css|m?js)$`)
+)
+
+// cssJSCacheOK reports whether a browser checks for a new version of a CSS or JavaScript file.
+func cssJSCacheOK(file, cacheControl string) bool {
+	if !cssJSRe.MatchString(file) || hashedCSSJSRe.MatchString(file) {
+		return true
+	}
+	cc := strings.ReplaceAll(strings.ToLower(cacheControl), " ", "")
+	return strings.Contains(cc, "no-store") || strings.Contains(cc, "no-cache") ||
+		slices.Contains(strings.Split(cc, ","), "max-age=0") && !strings.Contains(cc, "stale-while-revalidate")
+}
+
+// headerPatternMatches reports whether a _headers URL pattern without placeholders matches a file.
+func headerPatternMatches(pattern, file string) bool {
+	re := strings.ReplaceAll(regexp.QuoteMeta(pattern), `\*`, ".*")
+	ok, _ := regexp.MatchString("^"+re+"$", file)
+	return ok
+}
 
 func isHTMLHeaderPattern(pattern string) bool {
 	p := strings.ToLower(strings.TrimSpace(pattern))
