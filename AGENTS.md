@@ -1,47 +1,36 @@
 # ReAI Site
 
-Open-source platform repository for building websites and storefronts on ReAI: the shared `reai/` libraries and linter, the standalone storefront starter, and the live demo at [nettbutikk.reai.no](https://nettbutikk.reai.no).
+Open-source platform for ReAI websites and storefronts: shared `reai/` libraries and linter, standalone templates, and the live demo at [nettbutikk.reai.no](https://nettbutikk.reai.no).
 
 ## Structure
 
-- `reai/`: **everything shared across repositories** (`reai/client/` Site API client, `reai/sdk/` Worker + browser runtime helpers, `reai/lint/` zero-dependency Go linter). See [reai/README.md](reai/README.md).
-- `templates/`: all standalone site templates (`storefront/`, `static/`, `app/`, plus `shared/` config), each with its own declarative `template.json` manifest used by both `npm run export` and ReAI's managed site provisioner.
-- `demo/`: live demo Worker (`nettbutikk.reai.no`), showcases, and offline seed fixtures.
-- `.github/workflows/build-storefront.yml`: the build every ReAI-managed site calls. Sites pin it to a commit, so a change reaches a site only when its pin is updated. Update a preview-only site first.
-- `docs/`: focused integration guides for humans and agents.
-- `tools/`: repository-local scripts (lint/SDK runners, release builders, starter exporter, AgentsAPI checks).
+- `reai/`: shared across all repos (`reai/client/` Site API client, `reai/sdk/` Worker + browser runtime helpers, `reai/lint/` Go linter). See [reai/README.md](reai/README.md).
+- `templates/`: standalone starters (`storefront/`, `static/`, `app/`, `shared/`) with `template.json` manifests for `npm run export` and managed provisioning.
+- `demo/`: live demo Worker (`nettbutikk.reai.no`), showcases, and offline fixtures.
+- `.github/workflows/build-storefront.yml`: shared build workflow pinned by commit per managed site (test on a preview-only site before bumping pins).
+- `docs/`: integration guides.
+- `tools/`: repo-local scripts (lint/SDK runners, release builders, starter exporter, AgentsAPI checks).
 
-## Local workflow for this repository
+## Local workflow
 
 ```sh
 npm ci
-npm run demo     # offline preview with fictional fixtures; checkout disabled
-npm run dev      # local Worker using ignored .dev.vars
-npm run check    # lint, typecheck, tests, docs, dry-run bundle, AgentsAPI check
-npm run export -- storefront /absolute/path/to/new-repo  # or: static | app
+npm run demo                                            # offline preview; checkout disabled
+npm run dev                                             # local Worker with ignored .dev.vars
+npm run check                                           # lint, typecheck, tests, docs, bundle dry-run, AgentsAPI
+npm run export -- storefront /absolute/path/to/new-repo # or: static | app
 ```
 
 ## Boundaries
 
-- **ReAI owns commerce data**: products, prices, translations, images, collections, availability, and checkout live in ReAI. Deployed code never falls back to local fixtures on upstream errors.
-- **Credentials stay server-side**: keep `REAI_SITE_CREDENTIAL` and `REAI_API_TOKEN` in Cloudflare Worker secrets (or ignored `.dev.vars` locally). Never commit tokens or customer data.
-- **Demo assets are not template assets**: demo photography in `demo/public/assets/` is demo-only and excluded from starter exports.
-- **Checkout safety**: live checkout on `nettbutikk.reai.no` uses real Adyen LIVE payments—never charge a real card or submit unpaid invoice orders to test UI. Return redirects never prove payment.
-- **GitHub Actions**: Pull requests run the linter tests and `npm run check`. For a customer site, check its own `package.json` and workflows. See [deployment options](docs/cloudflare-deployment.md).
-- For a verified, low-risk SDK-only bump in a consumer repo, push directly to an up-to-date `main` where allowed. Run the consumer checks first.
+- **ReAI owns commerce data**: never fall back to local fixtures on upstream errors in deployed code.
+- **Credentials stay server-side**: keep `REAI_SITE_CREDENTIAL` and `REAI_API_TOKEN` in Worker secrets (or ignored `.dev.vars`), never committed.
+- **Demo assets stay in `demo/`**: `demo/public/assets/` is excluded from starter exports.
+- **Checkout safety**: `nettbutikk.reai.no` runs live Adyen payments—never charge a real card or submit unpaid invoice orders; return redirects do not prove payment.
+- **CI**: PRs run linter tests and `npm run check` (see [deployment options](docs/cloudflare-deployment.md)). Verified low-risk SDK bumps in consumer repos may push directly to an up-to-date `main` after running consumer checks.
 
 ## Guides
 
-- [Quickstart](docs/quickstart.md)
-- [How ReAI Sites work](docs/concepts.md)
-- [Authentication & Worker bindings](docs/authentication.md)
-- [Catalog, images & availability](docs/catalog-and-images.md)
-- [Checkout, shipping & B2B/EHF](docs/checkout.md)
-- [Markets & localization](docs/markets-and-localization.md)
-- [Site management API](docs/management.md)
-- [SEO migration](docs/seo-migration.md) — follow before replacing an existing site, including moves that keep the same domain.
-- [Cloudflare deployment](docs/cloudflare-deployment.md)
-- [Troubleshooting](docs/troubleshooting.md)
-- [Shared libraries (`reai/`)](reai/README.md) · [`reai-site-lint`](reai/lint/README.md)
+[Quickstart](docs/quickstart.md) · [Concepts](docs/concepts.md) · [Authentication](docs/authentication.md) · [Catalog & images](docs/catalog-and-images.md) · [Checkout](docs/checkout.md) · [Markets & localization](docs/markets-and-localization.md) · [Site management API](docs/management.md) · [SEO migration](docs/seo-migration.md) (read before replacing any site, even on the same domain) · [Cloudflare deployment](docs/cloudflare-deployment.md) · [Troubleshooting](docs/troubleshooting.md) · [Shared libraries (`reai/`)](reai/README.md) · [`reai-site-lint`](reai/lint/README.md)
 
-AgentsAPI explorers: [Site delivery API](https://app.reai.no/agentsapi/site/ui) · [Public management API](https://app.reai.no/agentsapi/public/ui)
+AgentsAPI: [Site delivery](https://app.reai.no/agentsapi/site/ui) · [Public management](https://app.reai.no/agentsapi/public/ui)
