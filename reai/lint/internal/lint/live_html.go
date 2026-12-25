@@ -139,7 +139,7 @@ func lintLivePages(client *http.Client, home, repo string, add func(Finding)) {
 			live.FrontendHTML = append(live.FrontendHTML, SourceFile{RelPath: page.Address, Content: page.HTML})
 		}
 	}
-	findings := append(runHTMLBatch(live, ""), findDoubleEscapes(live)...)
+	findings := append(runHTMLBatch(live, ""), slices.Concat(findDoubleEscapes(live), findObjectText(live))...)
 	if !homePage.NoIndex { // a site that is not launched yet stays out of search on purpose
 		findings = append(findings, searchFindings(repo, home, hasSitemap, pages)...)
 	}

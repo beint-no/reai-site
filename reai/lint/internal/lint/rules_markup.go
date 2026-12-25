@@ -39,6 +39,14 @@ func markupRules() []Rule {
 			},
 		},
 		{
+			ID:          "html/no-object-text",
+			Severity:    SeverityError,
+			Description: "HTML must not contain [object Object], which JavaScript writes when an object ends up in a string",
+			RunRepo: func(_ *HubContext, repo *RepoContext) []Finding {
+				return findObjectText(repo)
+			},
+		},
+		{
 			ID:          "html/img-srcset",
 			Severity:    SeverityWarn,
 			Description: "Large local images (1000 px or wider, 40 KB or more) should offer smaller versions through srcset so phones do not download the desktop file",
@@ -95,6 +103,32 @@ func findDoubleEscapes(repo *RepoContext) []Finding {
 			})
 			break
 		}
+	}
+	return out
+}
+
+// findObjectText reports the first "[object Object]" in each HTML document outside scripts and code samples.
+func findObjectText(repo *RepoContext) []Finding {
+	const text = "[object Object]"
+	var out []Finding
+	for _, f := range repo.FrontendHTML {
+		if !strings.Contains(f.Content, text) {
+			continue
+		}
+		content := blankMatches(literalRe, f.Content)
+		offset := strings.Index(content, text)
+		if offset < 0 {
+			continue
+		}
+		out = append(out, Finding{
+			Rule:     "html/no-object-text",
+			Severity: SeverityError,
+			Repo:     repo.Name,
+			File:     f.RelPath,
+			Line:     strings.Count(content[:offset], "\n") + 1,
+			Message:  "the page contains [object Object]",
+			Hint:     "write a field of the object, not the object itself",
+		})
 	}
 	return out
 }

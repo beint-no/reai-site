@@ -209,3 +209,17 @@ func TestFieldFontSize(t *testing.T) {
 		}
 	}
 }
+
+func TestObjectText(t *testing.T) {
+	for html, want := range map[string]bool{
+		`<head><meta name="a">[object Object]</head>`: true,
+		`<p title="[object Object]">Hei</p>`:          true,
+		`<script>x === "[object Object]"</script>`:    false,
+		`<p>Hei</p>`: false,
+	} {
+		repo := &RepoContext{Name: "site", FrontendHTML: []SourceFile{{RelPath: "public/index.html", Content: html}}}
+		if got := len(findObjectText(repo)) == 1; got != want {
+			t.Errorf("%s: reported=%v, want %v", html, got, want)
+		}
+	}
+}
