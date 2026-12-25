@@ -878,7 +878,7 @@ func assetRules() []Rule {
 						if isVendoredReaiPath(f.RelPath) {
 							continue
 						}
-						if loc := versionQueryRe.FindStringIndex(f.Content); loc != nil {
+						if loc := findVersionQuery(f.Content); loc != nil {
 							out = append(out, Finding{
 								Rule:     "assets/no-version-query",
 								Severity: SeverityError,
@@ -1070,9 +1070,8 @@ func assetRules() []Rule {
 var svgScriptRe = regexp.MustCompile(`(?i)<script\b|\bon[a-z]{3,}\s*=|\bjavascript\s*:`)
 
 var (
-	cssJSRe        = regexp.MustCompile(`(?i)\.(?:css|m?js)$`)
-	versionQueryRe = regexp.MustCompile(`(?i)[\w/.-]*\.(?:css|m?js)\?v=`)
-	hashedCSSJSRe  = regexp.MustCompile(`(?i)[.-][0-9a-f]{8,}\.(?:css|m?js)$`)
+	cssJSRe       = regexp.MustCompile(`(?i)\.(?:css|m?js)$`)
+	hashedCSSJSRe = regexp.MustCompile(`(?i)[.-][0-9a-f]{8,}\.(?:css|m?js)$`)
 )
 
 // cssJSCacheOK reports whether a browser checks for a new version of a CSS or JavaScript file.
@@ -1109,4 +1108,28 @@ func repoHasCustomDomain(repo *RepoContext) bool {
 		}
 	}
 	return false
+}
+
+// findVersionQuery returns the first CSS or JavaScript address with a version number.
+// Looking for the plain text first keeps the pattern away from files without one.
+func findVersionQuery(content string) []int {
+	for from := 0; ; {
+		i := strings.Index(content[from:], "?v=")
+		if i < 0 {
+			return nil
+		}
+		i += from
+		start := i
+		for start > 0 && isAddressByte(content[start-1]) {
+			start--
+		}
+		if name := strings.ToLower(content[start:i]); strings.HasSuffix(name, ".css") || strings.HasSuffix(name, ".js") || strings.HasSuffix(name, ".mjs") {
+			return []int{start, i + len("?v=")}
+		}
+		from = i + len("?v=")
+	}
+}
+
+func isAddressByte(b byte) bool {
+	return b == '/' || b == '.' || b == '-' || b == '_' || '0' <= b && b <= '9' || 'a' <= b && b <= 'z' || 'A' <= b && b <= 'Z'
 }
