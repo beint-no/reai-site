@@ -146,7 +146,8 @@ jobs:
           curl -fsSL --retry 3 --retry-all-errors -o sky "https://github.com/beint-no/sky/releases/download/$SKY_VERSION/sky-linux-amd64"
           echo "$SKY_SHA256  sky" | sha256sum --check --quiet
           chmod +x sky
-          ./sky deploy site --json | tee deployed.json
+          ./sky deploy site --json > deployed.json
+          cat deployed.json
           url=$(jq -er '([.urls[] | select(contains(".workers.dev") | not)] + .urls)[0]
             | rtrimstr("/*") | if startswith("https://") then . else "https://" + . end' deployed.json)
           echo "url=$url" >> "$GITHUB_OUTPUT"

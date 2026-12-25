@@ -443,7 +443,7 @@ test("createStaticSiteWorker handles www redirect, workers.dev robots, security 
 
   const page = await worker.fetch(new Request("https://example.no/"), env, {});
   assert.equal(page.status, 200);
-  assert.match(page.headers.get("Cache-Control") || "", /max-age=300/);
+  assert.equal(page.headers.get("Cache-Control"), REVALIDATE_CACHE);
   assert.ok(page.headers.get("Content-Security-Policy"));
   assert.equal(page.headers.get("X-Content-Type-Options"), "nosniff");
 
