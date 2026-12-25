@@ -998,7 +998,7 @@ func workerRules() []Rule {
 				// Check whether site Worker CSP explicitly sets img-src without allowing data:.
 				imgSrcBlocksData := false
 				for m := range cspImgSrcDirectiveRe.AllStringSubmatch(repo.SiteWorkerCode()) {
-					if len(m) >= 2 && !strings.Contains(strings.ToLower(m[1]), "data:") {
+					if len(m) >= 2 && !containsFoldASCII(m[1], "data:") {
 						imgSrcBlocksData = true
 						break
 					}
@@ -1229,13 +1229,12 @@ func workerRules() []Rule {
 					if isVendoredReaiPath(f.RelPath) || strings.Contains(f.RelPath, ".test.") {
 						continue
 					}
-					if !strings.Contains(strings.ToLower(f.Content), "set-cookie") {
+					if !containsFoldASCII(f.Content, "set-cookie") {
 						continue
 					}
 					lines := strings.Split(f.Content, "\n")
 					for idx, line := range lines {
-						lowerLine := strings.ToLower(line)
-						if !strings.Contains(lowerLine, "set-cookie") {
+						if !containsFoldASCII(line, "set-cookie") {
 							continue
 						}
 						if !insecureCookieLineRe.MatchString(line) {
@@ -1243,8 +1242,8 @@ func workerRules() []Rule {
 						}
 						// Inspect the surrounding small window (up to 6 lines) in case attributes are built in an array.
 						windowEnd := min(len(lines), idx+6)
-						window := strings.ToLower(strings.Join(lines[idx:windowEnd], "\n"))
-						if !strings.Contains(window, "httponly") || !strings.Contains(window, "samesite") {
+						window := strings.Join(lines[idx:windowEnd], "\n")
+						if !containsFoldASCII(window, "httponly") || !containsFoldASCII(window, "samesite") {
 							out = append(out, Finding{
 								Rule:     "worker/no-insecure-cookie",
 								Severity: SeverityError,
@@ -1299,13 +1298,12 @@ func workerRules() []Rule {
 					if isVendoredReaiPath(f.RelPath) || strings.Contains(f.RelPath, ".test.") {
 						continue
 					}
-					lower := strings.ToLower(f.Content)
-					if !strings.Contains(lower, "set-cookie") || !strings.Contains(lower, "cache-control") {
+					if !containsFoldASCII(f.Content, "set-cookie") || !containsFoldASCII(f.Content, "cache-control") {
 						continue
 					}
 					lines := strings.Split(f.Content, "\n")
 					for idx, line := range lines {
-						if !strings.Contains(strings.ToLower(line), "set-cookie") {
+						if !containsFoldASCII(line, "set-cookie") {
 							continue
 						}
 						start := max(0, idx-5)

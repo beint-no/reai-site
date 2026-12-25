@@ -389,7 +389,6 @@ func checkRepoExternalLinks(repo *RepoContext, client *http.Client) []Finding {
 					status, err := fetchLinkStatus(client, u)
 					<-slots
 
-					var dnsErr *net.DNSError
 					switch {
 					case err == nil && status < 300:
 					case err == nil && (status == http.StatusNotFound || status == http.StatusGone):
@@ -407,7 +406,7 @@ func checkRepoExternalLinks(repo *RepoContext, client *http.Client) []Finding {
 							})
 						}
 						mu.Unlock()
-					case errors.As(err, &dnsErr) && dnsErr.IsNotFound:
+					case isNotFoundDNS(err):
 						mu.Lock()
 						broken++
 						for _, use := range uses[u] {
@@ -458,12 +457,16 @@ func fetchLinkStatus(client *http.Client, u string) (int, error) {
 		if err == nil && status != http.StatusTooManyRequests && status < 500 {
 			break
 		}
-		var dnsErr *net.DNSError
-		if errors.As(err, &dnsErr) && dnsErr.IsNotFound {
+		if isNotFoundDNS(err) {
 			break
 		}
 	}
 	return status, err
+}
+
+func isNotFoundDNS(err error) bool {
+	dnsErr, ok := errors.AsType[*net.DNSError](err)
+	return ok && dnsErr.IsNotFound
 }
 
 func fetchLinkOnce(client *http.Client, u string) (int, error) {
@@ -482,8 +485,7 @@ func fetchLinkOnce(client *http.Client, u string) (int, error) {
 }
 
 func shortLinkError(err error) string {
-	var ne net.Error
-	if errors.As(err, &ne) && ne.Timeout() {
+	if ne, ok := errors.AsType[net.Error](err); ok && ne.Timeout() {
 		return "timed out"
 	}
 	msg := err.Error()
