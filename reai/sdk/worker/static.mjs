@@ -16,7 +16,7 @@ import {
   handleCanonicalRedirect,
   handleWorkersDevRobots,
 } from "./security.mjs";
-import { assetCacheControl } from "./response.mjs";
+import { REVALIDATE_CACHE, assetCacheControl } from "./response.mjs";
 
 const DEFAULT_STATIC_ASSET_RE =
   /\.(?:avif|css|eot|gif|ico|jpe?g|js|json|map|mp4|ogg|otf|png|svg|ttf|webm|webp|woff2?)$/i;
@@ -46,7 +46,7 @@ export function createStaticSiteWorker({
   referrerPolicy = "strict-origin-when-cross-origin",
   hsts = DEFAULT_HSTS,
   assetCache = "public, max-age=3600, stale-while-revalidate=86400",
-  pageCache = "public, max-age=300, stale-while-revalidate=3600",
+  pageCache = REVALIDATE_CACHE,
   immutablePath = (pathname) => DEFAULT_STATIC_ASSET_RE.test(pathname),
   beforeRequest,
 } = {}) {

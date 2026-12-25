@@ -17,26 +17,8 @@ var (
 )
 
 // Public customer repositories have free GitHub Actions minutes, so any trigger is fine.
-var publicAutoActionsRepos = map[string]bool{
-	"evensensolution-as-modchronos": true,
-	"new-movements":                 true,
-	"reai-as-reop":                  true,
-	"tezzy-as-tezzy-no":             true,
-}
-
 func isPublicAutoActionsRepo(repo *RepoContext) bool {
-	if publicAutoActionsRepos[repo.Name] {
-		return true
-	}
-	if repo.Package != nil && (repo.Package.Name == "new-movements" || repo.Package.Name == "modchronos") {
-		return true
-	}
-	for _, w := range repo.Wranglers {
-		if w.Name == "modchronos" || w.Name == "newmovements-storefront" {
-			return true
-		}
-	}
-	return false
+	return repo.Name == "reai-as-reop"
 }
 
 func callsSharedBuild(workflow string) bool {

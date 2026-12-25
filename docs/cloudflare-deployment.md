@@ -14,16 +14,18 @@ Prefer Cloudflare Workers Static Assets features over hand-rolled Worker glue:
 
 ## Caching
 
-Cloudflare keeps every static file close to the visitor and replaces it on deploy. `Cache-Control` only decides how long the visitor's **browser** keeps its own copy:
+Cloudflare keeps every static file close to the visitor and replaces it on deploy. `Cache-Control` only decides how long the visitor's **browser** uses its own copy:
 
-| Files | `Cache-Control` | Why |
+| What | `Cache-Control` | Why |
 |---|---|---|
-| CSS and JavaScript | `public, max-age=0, must-revalidate` | Cloudflare's default. The browser keeps the file but asks before using it, so a deploy shows at once. An unchanged file is not sent again. |
+| CSS, JavaScript and pages stored as files | `public, max-age=0, must-revalidate` | Cloudflare's default. The browser keeps the file but asks before using it, so a deploy shows at once and a page never meets the wrong styling. An unchanged file is not sent again. |
 | CSS and JavaScript with a content hash in the file name, such as `app.4f2a9c1e.js` | `public, max-age=31536000, immutable` | A new version gets a new name. |
 | Fonts | `public, max-age=31536000, immutable` | They do not change. Give a changed font a new name. |
 | Images | `public, max-age=86400, stale-while-revalidate=604800` | A replaced image can take a day or more to show. |
+| Pages the Worker builds from the catalog | `public, max-age=60, stale-while-revalidate=300` | They have no `ETag`, so asking again means building the page again. |
+| Cart, checkout, account and anything personal | `no-store` | |
 
-So do not set `Cache-Control` for CSS and JavaScript, and do not add version numbers such as `?v=12` to their addresses. A version number is easy to forget, and during a deploy the new address can still return the old file. In a Worker, `createStaticSiteWorker`, `withAssetHeaders` and `handlePublicAssetRoutes` from the SDK follow this table, and `assetCacheControl(pathname, otherFiles)` does the same for your own code. The linter checks `_headers`, and `-live` checks what the live sites answer.
+So do not set `Cache-Control` for CSS, JavaScript and stored pages, and do not add version numbers such as `?v=12`. A version number is easy to forget, a module loaded under two versions runs twice, and during a deploy the new address can still return the old file. In a Worker, `createStaticSiteWorker`, `withAssetHeaders` and `handlePublicAssetRoutes` from the SDK follow this table, and `assetCacheControl(pathname, otherFiles)` does the same for your own code. The linter checks `_headers` and version numbers, and `-live` checks what the live sites answer.
 
 ## ReAI-managed sites
 

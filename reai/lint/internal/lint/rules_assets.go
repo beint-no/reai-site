@@ -868,6 +868,33 @@ func assetRules() []Rule {
 			},
 		},
 		{
+			ID:          "assets/no-version-query",
+			Severity:    SeverityError,
+			Description: "CSS and JavaScript addresses must not carry hand-written version numbers such as ?v=12",
+			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
+				var out []Finding
+				for _, files := range [][]SourceFile{repo.FrontendHTML, repo.FrontendJS, repo.WorkerSources} {
+					for _, f := range files {
+						if isVendoredReaiPath(f.RelPath) {
+							continue
+						}
+						if loc := versionQueryRe.FindStringIndex(f.Content); loc != nil {
+							out = append(out, Finding{
+								Rule:     "assets/no-version-query",
+								Severity: SeverityError,
+								Repo:     repo.Name,
+								File:     f.RelPath,
+								Line:     lineNumberAt(f.Content, loc[0]),
+								Message:  fmt.Sprintf("%q has a version number", f.Content[loc[0]:loc[1]]),
+								Hint:     "remove it: browsers always check for new CSS and JavaScript, and two versions of one module address load it twice (docs/cloudflare-deployment.md#caching)",
+							})
+						}
+					}
+				}
+				return out
+			},
+		},
+		{
 			ID:          "assets/headers-no-noindex-on-live-domain",
 			Severity:    SeverityError,
 			Description: "Prohibit X-Robots-Tag: noindex on catch-all/HTML rules in public/_headers when wrangler.jsonc binds a live custom domain",
@@ -1043,8 +1070,9 @@ func assetRules() []Rule {
 var svgScriptRe = regexp.MustCompile(`(?i)<script\b|\bon[a-z]{3,}\s*=|\bjavascript\s*:`)
 
 var (
-	cssJSRe       = regexp.MustCompile(`(?i)\.(?:css|m?js)$`)
-	hashedCSSJSRe = regexp.MustCompile(`(?i)[.-][0-9a-f]{8,}\.(?:css|m?js)$`)
+	cssJSRe        = regexp.MustCompile(`(?i)\.(?:css|m?js)$`)
+	versionQueryRe = regexp.MustCompile(`(?i)[\w/.-]*\.(?:css|m?js)\?v=`)
+	hashedCSSJSRe  = regexp.MustCompile(`(?i)[.-][0-9a-f]{8,}\.(?:css|m?js)$`)
 )
 
 // cssJSCacheOK reports whether a browser checks for a new version of a CSS or JavaScript file.

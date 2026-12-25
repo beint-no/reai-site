@@ -34,3 +34,17 @@ func TestCSSJSCacheOK(t *testing.T) {
 		}
 	}
 }
+
+func TestVersionQuery(t *testing.T) {
+	for s, want := range map[string]bool{
+		`<link href="/styles.css?v=12">`:    true,
+		"import './store.js?v=${VERSION}'":  true,
+		`<script src="/store.js"></script>`: false,
+		`<img src="/hero.avif?v=2">`:        false,
+		`https://x.no/player.js?video=1`:    false,
+	} {
+		if got := versionQueryRe.MatchString(s); got != want {
+			t.Errorf("versionQueryRe on %q = %v", s, got)
+		}
+	}
+}

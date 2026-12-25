@@ -116,7 +116,7 @@ export function htmlResponse(html, options) {
   const headers = new Headers({
     "Content-Type": "text/html; charset=utf-8",
     "Cache-Control": status >= 200 && status < 300
-      ? (options.cacheControl ?? "public, max-age=300, stale-while-revalidate=3600")
+      ? (options.cacheControl ?? "public, max-age=60, stale-while-revalidate=300")
       : "no-store",
   });
   if (options.headers) {
@@ -187,7 +187,7 @@ export function withAssetHeaders(response, request, options = {}) {
       "Cache-Control",
       isStatic
         ? assetCacheControl(url.pathname, options.staticCacheControl ?? "public, max-age=3600, stale-while-revalidate=86400")
-        : (options.pageCacheControl ?? "public, max-age=300, stale-while-revalidate=3600"),
+        : (options.pageCacheControl ?? REVALIDATE_CACHE),
     );
   } else {
     headers.set("Cache-Control", "no-store");
