@@ -1324,3 +1324,8 @@ test("shareImageUrl swaps ReAI product images for the JPEG that every link previ
   assert.equal(shareImageUrl("https://shop.example/assets/og-image.jpg"), "https://shop.example/assets/og-image.jpg");
   assert.equal(shareImageUrl(null), "");
 });
+
+test("a JSON-LD script renders in a plain template string", () => {
+  assert.equal(`${renderJsonLdScript({ name: "A" })}`, '<script type="application/ld+json">{"name":"A"}</script>');
+  assert.equal(html`${renderJsonLdScript({ name: "A" })}`, '<script type="application/ld+json">{"name":"A"}</script>');
+});

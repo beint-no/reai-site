@@ -27,12 +27,14 @@ const RAW_HTML_BRAND = Symbol("reai.rawHtml");
 
 /**
  * Mark an already-escaped HTML fragment so `html\`...\`` interpolates it verbatim.
+ * Also works in a plain template string.
  * Never pass untrusted user/API input directly to `rawHtml()`.
  * @param {string} markup
- * @returns {{ [RAW_HTML_BRAND]: true, value: string }}
+ * @returns {{ [RAW_HTML_BRAND]: true, value: string, toString: () => string }}
  */
 export function rawHtml(markup) {
-  return { [RAW_HTML_BRAND]: true, value: String(markup ?? "") };
+  const value = String(markup ?? "");
+  return { [RAW_HTML_BRAND]: true, value, toString: () => value };
 }
 
 /**
