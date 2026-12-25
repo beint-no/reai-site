@@ -31,8 +31,8 @@ jobs:
           persist-credentials: false
       - name: Install sky and Node.js
         env:
-          SKY_VERSION: v1.4.0
-          SKY_SHA256: 5b6a4023d01c475ef82aa3a0038bd96542c9deba895870ef7080db5a3fb901b3
+          SKY_VERSION: v1.4.1
+          SKY_SHA256: 3fc42bf73423f6ff8c1f863ba601543a9a2286feaf385625db81f410da5ac0b7
           NODE_VERSION: v26.15.1
           NODE_SHA256: 382e7f8a496c242fcfa2063d23d7904cb5b0629a6cb059e26548f047511e41ae
         run: |

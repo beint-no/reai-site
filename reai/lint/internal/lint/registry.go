@@ -94,22 +94,17 @@ func Run(hub *HubContext, opts Options) []Finding {
 
 	// Run hub-level rules concurrently alongside repo-level workers.
 	if len(hubRuleList) > 0 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			var local []Finding
 			for _, rule := range hubRuleList {
 				local = append(local, rule.RunHub(hub)...)
 			}
 			appendFindings(local)
-		}()
+		})
 	}
 
 	if len(targetRepos) > 0 && (len(repoRuleList) > 0 || runCSS || runHTML || runJS) {
-		workers := min(runtime.GOMAXPROCS(0), len(targetRepos))
-		if workers < 1 {
-			workers = 1
-		}
+		workers := max(min(runtime.GOMAXPROCS(0), len(targetRepos)), 1)
 		jobs := make(chan *RepoContext, len(targetRepos))
 		for _, repo := range targetRepos {
 			jobs <- repo

@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -355,10 +356,7 @@ func buildSyntheticGitIndex(t *testing.T, version uint32, entries []struct {
 			t.Fatalf("bad sha %q", e.sha)
 		}
 		copy(header[40:60], oid)
-		nameLen := len(e.path)
-		if nameLen > 0x0fff {
-			nameLen = 0x0fff
-		}
+		nameLen := min(len(e.path), 0x0fff)
 		flags := (e.stage << 12) | uint16(nameLen)
 		if version == 3 {
 			flags |= 0x4000 // exercise v3 extended flags
@@ -388,8 +386,8 @@ func buildSyntheticGitIndex(t *testing.T, version uint32, entries []struct {
 					tmp = append(tmp, byte((v&0x7f)|0x80))
 					v >>= 7
 				}
-				for k := len(tmp) - 1; k >= 0; k-- {
-					buf.WriteByte(tmp[k])
+				for _, t := range slices.Backward(tmp) {
+					buf.WriteByte(t)
 				}
 			}
 			buf.WriteString(e.path[common:])

@@ -124,10 +124,7 @@ func DiscoverHub(root string, policy FleetPolicy) (*HubContext, error) {
 
 	// Discover all on-disk repositories concurrently using a bounded worker pool.
 	repos := make([]*RepoContext, len(toDiscover))
-	workers := min(runtime.GOMAXPROCS(0), len(toDiscover))
-	if workers < 1 {
-		workers = 1
-	}
+	workers := max(min(runtime.GOMAXPROCS(0), len(toDiscover)), 1)
 	jobs := make(chan int, len(toDiscover))
 	for i := range toDiscover {
 		jobs <- i
@@ -568,8 +565,8 @@ func publicRootOf(rel string) (string, bool) {
 // splitPublicPath splits a repo-relative path inside any "public/" directory into
 // its public root (e.g. "public" or "demo/public") and web-root path (e.g. "/styles.css").
 func splitPublicPath(rel string) (pubRoot, webPath string, ok bool) {
-	if strings.HasPrefix(rel, "public/") {
-		return "public", "/" + strings.TrimPrefix(rel, "public/"), true
+	if after, ok0 := strings.CutPrefix(rel, "public/"); ok0 {
+		return "public", "/" + after, true
 	}
 	if idx := strings.Index(rel, "/public/"); idx != -1 {
 		return rel[:idx+len("/public")], "/" + rel[idx+len("/public/"):], true

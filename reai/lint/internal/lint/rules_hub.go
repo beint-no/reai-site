@@ -60,6 +60,9 @@ func resolveSubmoduleHEAD(hubRoot, subPath string) string {
 					return fields[0]
 				}
 			}
+			if err := scanner.Err(); err != nil {
+				return ""
+			}
 		}
 		return ""
 	}
@@ -162,7 +165,7 @@ func hubRules() []Rule {
 				unmergedCmd := exec.Command("git", "-C", hub.Root, "ls-files", "--unmerged", "--", "sites", "resources")
 				if uOut, err := unmergedCmd.Output(); err == nil {
 					seenConflict := map[string]bool{}
-					for _, raw := range bytes.Split(bytes.TrimSpace(uOut), []byte("\n")) {
+					for raw := range bytes.SplitSeq(bytes.TrimSpace(uOut), []byte("\n")) {
 						if len(raw) == 0 {
 							continue
 						}

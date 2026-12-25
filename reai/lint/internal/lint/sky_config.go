@@ -1,6 +1,7 @@
 package lint
 
 import (
+	"maps"
 	"path/filepath"
 	"strings"
 
@@ -30,9 +31,7 @@ func parseSkyConfig(rel, abs string, data []byte) WranglerConfig {
 	cfg.HasR2Buckets = len(c.R2Buckets) > 0
 	cfg.HasRateLimits = len(c.RateLimits) > 0
 	cfg.Vars = map[string]string{}
-	for key, value := range c.Vars {
-		cfg.Vars[key] = value
-	}
+	maps.Copy(cfg.Vars, c.Vars)
 	for key, value := range c.JSONVars {
 		cfg.Vars[key] = string(value)
 	}

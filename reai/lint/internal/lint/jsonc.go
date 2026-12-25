@@ -69,7 +69,7 @@ func StripJSONC(input []byte) []byte {
 
 	inString = false
 	escaped = false
-	for i := 0; i < len(src); i++ {
+	for i := range src {
 		c := src[i]
 		if inString {
 			clean.WriteByte(c)

@@ -3,6 +3,7 @@ package lint
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -89,13 +90,7 @@ func ciRules() []Rule {
 						continue
 					}
 					triggers := parseWorkflowTriggers(wf.Content)
-					hasPush := false
-					for _, t := range triggers {
-						if t == "push" {
-							hasPush = true
-							break
-						}
-					}
+					hasPush := slices.Contains(triggers, "push")
 					if !hasPush || !isPushRestrictedToMain(wf.Content) {
 						out = append(out, Finding{
 							Rule:     "ci/managed-push-main",
@@ -117,7 +112,7 @@ func ciRules() []Rule {
 			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
 				var out []Finding
 				for _, wf := range repo.Workflows {
-					for _, m := range actionUsesRe.FindAllStringSubmatch(wf.Content, -1) {
+					for m := range actionUsesRe.AllStringSubmatch(wf.Content) {
 						ref := strings.Trim(m[1], "\"'")
 						if strings.HasPrefix(ref, "./") || strings.HasPrefix(ref, "docker://") {
 							continue
@@ -145,7 +140,7 @@ func ciRules() []Rule {
 			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
 				var out []Finding
 				for _, wf := range repo.Workflows {
-					for _, m := range nodeVersionRe.FindAllStringSubmatch(wf.Content, -1) {
+					for m := range nodeVersionRe.AllStringSubmatch(wf.Content) {
 						if !meetsMinimum(m[1], hub.Policy.MinNodeVersion) {
 							out = append(out, Finding{
 								Rule:     "ci/node-version",
@@ -310,7 +305,7 @@ func isPushRestrictedToMain(yaml string) bool {
 				rest = strings.TrimSpace(rest)
 				if strings.HasPrefix(rest, "[") && strings.HasSuffix(rest, "]") {
 					inner := strings.TrimSpace(rest[1 : len(rest)-1])
-					for _, item := range strings.Split(inner, ",") {
+					for item := range strings.SplitSeq(inner, ",") {
 						b := strings.Trim(strings.TrimSpace(item), "\"'")
 						if b != "" {
 							branches = append(branches, b)
