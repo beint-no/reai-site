@@ -31,6 +31,7 @@ import {
   el,
   escapeHtml,
   escapeJsonLd,
+  shareImageUrl,
   extractAttribution,
   finalizeResponse,
   handleAnalyticsIngest,
@@ -1313,4 +1314,13 @@ test("static sites fetch the next page on hover or tap", async () => {
   const page = await worker.fetch(new Request("https://site.no/"), env);
   assert.equal(page.headers.get("Speculation-Rules"), `"${SPECULATION_RULES_PATH}"`);
   assert.equal((await worker.fetch(new Request(`https://site.no${SPECULATION_RULES_PATH}`), env)).status, 200);
+});
+
+test("shareImageUrl swaps ReAI product images for the JPEG that every link preview can show", () => {
+  const base = "https://app.reai.no/media/product-images/01a037cd-3012-728f-ad77-3e6ae8f6defe";
+  assert.equal(shareImageUrl(`${base}/lamp.avif`), `${base}/jpeg/lamp.jpg`);
+  assert.equal(shareImageUrl(`${base}/960/lamp.avif`), `${base}/jpeg/lamp.jpg`);
+  assert.equal(shareImageUrl(`${base}/jpeg/lamp.jpg`), `${base}/jpeg/lamp.jpg`);
+  assert.equal(shareImageUrl("https://shop.example/assets/og-image.jpg"), "https://shop.example/assets/og-image.jpg");
+  assert.equal(shareImageUrl(null), "");
 });

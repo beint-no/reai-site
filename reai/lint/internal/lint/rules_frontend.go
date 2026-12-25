@@ -270,6 +270,10 @@ func frontendRules() []Rule {
 			ID:          "html/og-image-absolute",
 			Severity:    SeverityError,
 			Description: "Every <meta property=\"og:image\"> must use an absolute https:// URL so social crawlers can fetch it",
+		}, {
+			ID:          "html/og-image-format",
+			Severity:    SeverityError,
+			Description: "Require JPEG or PNG for og:image; LinkedIn, Slack and others do not show AVIF or SVG in link previews",
 		},
 		{
 			ID:          "html/canonical-https",

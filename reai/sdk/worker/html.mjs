@@ -93,3 +93,16 @@ export function buildSitemapXml(entries) {
   }
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${rows.join("\n")}\n</urlset>\n`;
 }
+
+/**
+ * Address of a link preview image (`og:image`) that every app can show. LinkedIn, Slack and others do not
+ * show AVIF, so a ReAI product image is swapped for its JPEG version. Other addresses are returned as they are.
+ * @param {string | null | undefined} url
+ * @returns {string}
+ */
+export function shareImageUrl(url) {
+  return String(url || "").replace(
+    /^(https:\/\/[^/?#]+\/media\/product-images\/[^/?#]+)\/(?:\d+\/)?([^/?#]+)\.avif$/,
+    "$1/jpeg/$2.jpg",
+  );
+}
