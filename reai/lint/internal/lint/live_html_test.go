@@ -131,7 +131,11 @@ func TestLintLivePages(t *testing.T) {
 	defer srv.Close()
 
 	run := func() (got []Finding) {
-		lintLivePages(srv.Client(), srv.URL+"/", "site", func(f Finding) { got = append(got, f) })
+		lintLivePages(srv.Client(), srv.URL+"/", "site", func(f Finding) {
+			if f.Severity == SeverityError {
+				got = append(got, f)
+			}
+		})
 		return got
 	}
 	got := run()
@@ -141,5 +145,67 @@ func TestLintLivePages(t *testing.T) {
 	home = page(`<link href="/wp-content/theme.css">`)
 	if got := run(); len(got) != 0 {
 		t.Fatalf("linted another platform's site: %+v", got)
+	}
+}
+
+func TestSearchFindings(t *testing.T) {
+	const home = "https://shop.no/"
+	page := func(path, description, extra string) livePage {
+		return livePage{Address: home + path, HTML: `<meta property="og:image" content="x.jpg"><meta name="description" content="` + description + `">` + extra}
+	}
+	rules := func(hasSitemap bool, pages ...livePage) []string {
+		var out []string
+		for _, f := range searchFindings("shop", home, hasSitemap, pages) {
+			out = append(out, f.Rule+" "+strings.TrimPrefix(f.File, home))
+		}
+		slices.Sort(out)
+		return out
+	}
+	good := page("products/lamp", "En lampe", `<script type="application/ld+json">{"@type": "Product"}</script>`)
+	if got := rules(true, page("", "Hjem", ""), good, page("products", "Alle", "")); len(got) != 0 {
+		t.Fatalf("false alarms: %q", got)
+	}
+	hidden := page("products/x", "Samme", "")
+	hidden.NoIndex = true
+	got := rules(false, page("", "Samme", ""), page("a", "Samme", ""), page("products/b", "Samme", ""), hidden, livePage{Address: home + "c", HTML: "<p>"})
+	want := []string{"search/product-data products/b", "search/share-image c", "search/sitemap ", "search/unique-description ", "search/unique-description a", "search/unique-description products/b"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
+func TestShareImageFormat(t *testing.T) {
+	for address, want := range map[string]bool{
+		"https://shop.no/hero.avif":     true,
+		"https://shop.no/logo.svg?v=1":  true,
+		"https://shop.no/og-image.jpg":  false,
+		"https://shop.no/card.png":      false,
+		"https://shop.no/avif/card.jpg": false,
+	} {
+		repo := &RepoContext{Name: "site", FrontendHTML: []SourceFile{{RelPath: "public/index.html", Content: `<html><head><meta property="og:image" content="` + address + `"></head></html>`}}}
+		if got := len(runHTMLBatch(repo, "html/og-image-format")) == 1; got != want {
+			t.Errorf("%s: reported=%v, want %v", address, got, want)
+		}
+	}
+}
+
+func TestFieldFontSize(t *testing.T) {
+	cases := map[string]bool{
+		`.search input { font-size: 0.8rem }`:                                               true,
+		`.a, .b select{font:14px/1.2 inherit}`:                                              true,
+		`@media (min-width: 900px) { textarea { color: red; font-size: 15.2px; } }`:         true,
+		`.search input { font: inherit; }`:                                                  false,
+		`.search input { font-size: 1rem }`:                                                 false,
+		`.search .input-label { font-size: 12px }`:                                          false,
+		`input[type="checkbox"] { font-size: 12px }`:                                        false,
+		`input::placeholder { font-size: 12px }`:                                            false,
+		`/* input { font-size: 12px } */`:                                                   false,
+		`input { font-size: 12px } @media (max-width: 700px) { input { font-size: 16px } }`: false,
+	}
+	for css, want := range cases {
+		repo := &RepoContext{Name: "site", FrontendCSS: []SourceFile{{RelPath: "public/a.css", Content: css}}}
+		if got := len(findSmallFieldText(repo)) == 1; got != want {
+			t.Errorf("%s: reported=%v, want %v", css, got, want)
+		}
 	}
 }

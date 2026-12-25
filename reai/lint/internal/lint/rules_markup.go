@@ -8,6 +8,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -43,6 +44,14 @@ func markupRules() []Rule {
 			Description: "Large local images (1000 px or wider, 40 KB or more) should offer smaller versions through srcset so phones do not download the desktop file",
 			RunRepo: func(_ *HubContext, repo *RepoContext) []Finding {
 				return findLargeImagesWithoutSrcset(repo)
+			},
+		},
+		{
+			ID:          "css/field-font-size",
+			Severity:    SeverityWarn,
+			Description: "Form fields need text of at least 16 px on phones; iPhones zoom in on the page when a field with smaller text gets focus",
+			RunRepo: func(_ *HubContext, repo *RepoContext) []Finding {
+				return findSmallFieldText(repo)
 			},
 		},
 	}
@@ -187,4 +196,89 @@ func findLargeImagesWithoutSrcset(repo *RepoContext) []Finding {
 		}
 	}
 	return out
+}
+
+var (
+	cssCommentRe = regexp.MustCompile(`(?s)/\*.*?\*/`)
+	fontSizeRe   = regexp.MustCompile(`(?i)(?:^|;)\s*font(?:-size)?\s*:(?:[^;]*?\s)?(\d*\.?\d+)(px|r?em)\b`)
+	textFieldRe  = regexp.MustCompile(`(?i)(?:^|[\s>+~])(?:input|select|textarea)(?:[.#:\[][^\s>+~]*)?$`)
+	otherFieldRe = regexp.MustCompile(`(?i)checkbox|radio|range|submit|button|file|color|::`)
+)
+
+// findSmallFieldText reports the first field rule under 16 px in each stylesheet, unless a phone rule in the
+// same file raises field text to 16 px.
+func findSmallFieldText(repo *RepoContext) []Finding {
+	var out []Finding
+	for _, f := range repo.FrontendCSS {
+		content := blankMatches(cssCommentRe, f.Content)
+		if !strings.Contains(content, "font") {
+			continue
+		}
+		var small *Finding
+		raised := false
+		var open []string // preludes of the blocks around the current position
+		start := 0
+		for i := range len(content) {
+			switch content[i] {
+			case ';':
+				if len(open) == 0 {
+					start = i + 1
+				}
+			case '{':
+				open = append(open, strings.TrimSpace(content[start:i]))
+				start = i + 1
+			case '}':
+				if len(open) == 0 {
+					start = i + 1
+					continue
+				}
+				selector, body := open[len(open)-1], content[start:i]
+				open = open[:len(open)-1]
+				start = i + 1
+				field := textFieldSelector(selector)
+				if field == "" {
+					continue
+				}
+				m := fontSizeRe.FindStringSubmatch(body)
+				if m == nil {
+					continue
+				}
+				size, err := strconv.ParseFloat(m[1], 64)
+				if err != nil {
+					continue
+				}
+				if !strings.EqualFold(m[2], "px") {
+					size *= 16
+				}
+				if size >= 16 {
+					raised = raised || strings.Contains(strings.Join(open, " "), "max-width") || strings.Contains(strings.Join(open, " "), "pointer")
+				} else if small == nil {
+					small = &Finding{
+						Rule:     "css/field-font-size",
+						Severity: SeverityWarn,
+						Repo:     repo.Name,
+						File:     f.RelPath,
+						Line:     strings.Count(content[:i], "\n") + 1,
+						Message:  fmt.Sprintf("%s has %g px text, so iPhones zoom in when it gets focus", field, size),
+						Hint:     "use font-size: 1rem for input, select and textarea, at least on phones",
+					}
+				}
+			}
+		}
+		if small != nil && !raised {
+			out = append(out, *small)
+		}
+	}
+	return out
+}
+
+// textFieldSelector returns the first selector in the list that ends in a text field.
+func textFieldSelector(list string) string {
+	for selector := range strings.SplitSeq(list, ",") {
+		selector = strings.TrimSpace(selector)
+		if m := textFieldRe.FindString(selector); m != "" && !otherFieldRe.MatchString(m) {
+			return selector
+		}
+	}
+	return ""
 }

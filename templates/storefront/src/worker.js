@@ -11,6 +11,7 @@ import {
   readBoundedJson,
   sanitizeAnalyticsBatch,
   searchCatalog,
+  shareImageUrl,
   unwrapSiteDelivery,
   validateNewsletterPayload,
   validateStockSubscribePayload,
@@ -362,7 +363,7 @@ function page(site, store, title, body, status = 200, options = {}) {
   const resolvedOgImage =
     ogImage ||
     (store?.origin
-      ? `${store.origin}${store.basePath || ""}/storefront-hero.avif`
+      ? `${store.origin}${store.basePath || ""}/assets/og-image.jpg`
       : null);
   const seoHead = [
     canonical ? `<link rel="canonical" href="${escapeHtml(canonical)}">` : "",
@@ -667,7 +668,7 @@ function productPage(site, store, product, requestedVariant) {
     200,
     {
       ogType: "product",
-      ogImage: imageUrl(product.images?.[0]?.url),
+      ogImage: shareImageUrl(imageUrl(product.images?.[0]?.url)),
       jsonLd: productJsonLd(site, store, product, canonical),
       includeCatalogContext: true,
     },

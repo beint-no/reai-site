@@ -31,7 +31,7 @@ export {
   selectMarket,
   stripPathPrefix,
 } from "./worker/markets.mjs";
-export { buildSitemapXml, escapeHtml, escapeJsonLd, html, rawHtml } from "./worker/html.mjs";
+export { buildSitemapXml, escapeHtml, escapeJsonLd, html, rawHtml, shareImageUrl } from "./worker/html.mjs";
 export {
   buildBreadcrumbJsonLd,
   buildOrganizationJsonLd,

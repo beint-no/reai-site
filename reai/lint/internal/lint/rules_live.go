@@ -50,7 +50,7 @@ func liveRules() []Rule {
 		{
 			ID:          "live/html",
 			Severity:    SeverityError,
-			Description: "Apply the html/* rules to a sample of pages from each live domain, because most sites build their HTML in the Worker where a source scan cannot see it",
+			Description: "Apply the html/* rules to a sample of pages from each live domain, because most sites build their HTML in the Worker where a source scan cannot see it. Also warns about missing sitemaps, product data, share images and repeated descriptions",
 			LiveOnly:    true,
 			RunHub: func(hub *HubContext) []Finding {
 				return eachLiveTarget(hub, func(client *http.Client, t liveTarget, _ map[string]bool, add func(Finding)) {

@@ -14,8 +14,13 @@ import (
 const livePageSample = 12
 
 var (
-	sitemapLocRe = regexp.MustCompile(`(?i)<loc>\s*([^<\s]+)\s*</loc>`)
-	pageLinkRe   = regexp.MustCompile(`(?i)<a\b[^>]*?\shref\s*=\s*["']([^"'#?]+)`)
+	sitemapLocRe  = regexp.MustCompile(`(?i)<loc>\s*([^<\s]+)\s*</loc>`)
+	pageLinkRe    = regexp.MustCompile(`(?i)<a\b[^>]*?\shref\s*=\s*["']([^"'#?]+)`)
+	noIndexRe     = regexp.MustCompile(`(?i)<meta\b[^>]*\bname=["']?robots["']?[^>]*\bnoindex`)
+	descRe        = regexp.MustCompile(`(?i)<meta\b[^>]*\bname=["']description["'][^>]*\bcontent=(?:"([^"]*)"|'([^']*)')`)
+	robotsMapRe   = regexp.MustCompile(`(?im)^\s*sitemap:\s*(\S+)`)
+	productDataRe = regexp.MustCompile(`"@type"\s*:\s*"Product(?:Group)?"`)
+	productURLRe  = regexp.MustCompile(`/products?/[^/]+/?$`)
 	// Pages that act on a visit, or are private to one visitor.
 	skipLivePathRe = regexp.MustCompile(`(?i)/(?:api|reai|cdn-cgi|cart|checkout|handlekurv|kasse|account|konto|logout|logg-ut)(?:/|$)|\.[a-z0-9]{2,5}$`)
 )
@@ -71,14 +76,25 @@ func sampleLivePages(home string, candidates []string, limit int) []string {
 	return append(out, pages...)
 }
 
-func fetchLive(client *http.Client, address string) (body string, ok bool) {
+type livePage struct {
+	Address string
+	HTML    string
+	NoIndex bool
+}
+
+func fetchLive(client *http.Client, address string) (page livePage, ok bool) {
 	resp, err := client.Get(address)
 	if err != nil {
-		return "", false
+		return livePage{}, false
 	}
 	defer resp.Body.Close()
 	data, _ := io.ReadAll(io.LimitReader(resp.Body, 2*1024*1024))
-	return string(data), resp.StatusCode == http.StatusOK
+	html := string(data)
+	return livePage{
+		Address: address,
+		HTML:    html,
+		NoIndex: containsFoldASCII(resp.Header.Get("X-Robots-Tag"), "noindex") || noIndexRe.MatchString(html),
+	}, resp.StatusCode == http.StatusOK
 }
 
 func firstSubmatches(re *regexp.Regexp, s string) []string {
@@ -91,49 +107,109 @@ func firstSubmatches(re *regexp.Regexp, s string) []string {
 
 // lintLivePages runs the html/* rules on what a site really serves and reports each broken rule once per site.
 func lintLivePages(client *http.Client, home, repo string, add func(Finding)) {
-	homeHTML, ok := fetchLive(client, home)
-	if !ok || otherPlatform(homeHTML) != "" {
+	homePage, ok := fetchLive(client, home)
+	if !ok || otherPlatform(homePage.HTML) != "" {
 		return // live/http-checks reports both
 	}
-	sitemap, _ := fetchLive(client, strings.TrimSuffix(home, "/")+"/sitemap.xml")
-	candidates := firstSubmatches(sitemapLocRe, sitemap)
-	if strings.Contains(sitemap, "<sitemapindex") {
-		var nested []string
-		for _, address := range candidates[:min(len(candidates), 5)] {
-			if u, err := url.Parse(address); err == nil && strings.HasPrefix(home, "https://"+u.Host+"/") {
-				body, _ := fetchLive(client, address)
-				nested = append(nested, firstSubmatches(sitemapLocRe, body)...)
-			}
-		}
-		candidates = nested
-	}
-	candidates = append(candidates, firstSubmatches(pageLinkRe, homeHTML)...)
+	candidates := sitemapPages(client, home)
+	hasSitemap := len(candidates) > 0
+	candidates = append(candidates, firstSubmatches(pageLinkRe, homePage.HTML)...)
 
 	addresses := sampleLivePages(home, candidates, livePageSample)
-	pages := make([]string, len(addresses))
-	pages[0] = homeHTML
+	fetched := make([]livePage, len(addresses))
+	fetched[0] = homePage
 	sem := make(chan struct{}, 4)
 	var wg sync.WaitGroup
 	for i, address := range addresses[1:] {
 		sem <- struct{}{}
 		wg.Go(func() {
 			defer func() { <-sem }()
-			if body, ok := fetchLive(client, address); ok && containsFoldASCII(body[:min(len(body), 1024)], "<html") {
-				pages[i+1] = body
+			if page, ok := fetchLive(client, address); ok && containsFoldASCII(page.HTML[:min(len(page.HTML), 1024)], "<html") {
+				fetched[i+1] = page
 			}
 		})
 	}
 	wg.Wait()
 
 	live := &RepoContext{Name: repo, Kind: "site", PublicFiles: map[string]map[string]bool{}}
-	for i, body := range pages {
-		if body != "" {
-			live.FrontendHTML = append(live.FrontendHTML, SourceFile{RelPath: addresses[i], Content: body})
+	var pages []livePage
+	for _, page := range fetched {
+		if page.HTML != "" {
+			pages = append(pages, page)
+			live.FrontendHTML = append(live.FrontendHTML, SourceFile{RelPath: page.Address, Content: page.HTML})
 		}
 	}
-	for _, f := range summarizeLiveFindings(append(runHTMLBatch(live, ""), findDoubleEscapes(live)...), len(live.FrontendHTML)) {
+	findings := append(runHTMLBatch(live, ""), findDoubleEscapes(live)...)
+	if !homePage.NoIndex { // a site that is not launched yet stays out of search on purpose
+		findings = append(findings, searchFindings(repo, home, hasSitemap, pages)...)
+	}
+	for _, f := range summarizeLiveFindings(findings, len(pages)) {
 		add(f)
 	}
+}
+
+// sitemapPages lists the pages in the sitemap that robots.txt names, or in /sitemap.xml.
+func sitemapPages(client *http.Client, home string) []string {
+	robots, _ := fetchLive(client, strings.TrimSuffix(home, "/")+"/robots.txt")
+	addresses := firstSubmatches(robotsMapRe, robots.HTML)
+	if len(addresses) == 0 {
+		addresses = []string{strings.TrimSuffix(home, "/") + "/sitemap.xml"}
+	}
+	var pages []string
+	for range 2 { // a sitemap index points to sitemaps
+		var nested []string
+		for _, address := range addresses[:min(len(addresses), 5)] {
+			if u, err := url.Parse(address); err != nil || !strings.HasPrefix(home, "https://"+u.Host+"/") {
+				continue
+			}
+			sitemap, ok := fetchLive(client, address)
+			if !ok {
+				continue
+			}
+			if strings.Contains(sitemap.HTML, "<sitemapindex") {
+				nested = append(nested, firstSubmatches(sitemapLocRe, sitemap.HTML)...)
+			} else {
+				pages = append(pages, firstSubmatches(sitemapLocRe, sitemap.HTML)...)
+			}
+		}
+		addresses = nested
+	}
+	return pages
+}
+
+// searchFindings checks what search engines and link previews need and a source scan cannot see.
+func searchFindings(repo, home string, hasSitemap bool, pages []livePage) []Finding {
+	var out []Finding
+	add := func(rule, address, message, hint string) {
+		out = append(out, Finding{Rule: rule, Severity: SeverityWarn, Repo: repo, File: address, Message: message, Hint: hint})
+	}
+	if !hasSitemap && len(pages) > 1 {
+		add("search/sitemap", home, "no sitemap with pages at /sitemap.xml or in robots.txt", "serve buildSitemapXml(...) from @reai/site-sdk and name it in robots.txt")
+	}
+	byDescription := map[string][]string{}
+	for _, page := range pages {
+		if page.NoIndex {
+			continue
+		}
+		if !strings.Contains(page.HTML, "og:image") {
+			add("search/share-image", page.Address, "no og:image, so shared links have no picture", "add og:title, og:description and a JPEG or PNG og:image")
+		}
+		if u, err := url.Parse(page.Address); err == nil && productURLRe.MatchString(u.Path) && !productDataRe.MatchString(page.HTML) {
+			add("search/product-data", page.Address, "product page without Product data, so Google cannot show price and stock", "add buildProductJsonLd(...) from @reai/site-sdk")
+		}
+		if m := descRe.FindStringSubmatch(page.HTML); m != nil {
+			description := m[1] + m[2]
+			byDescription[description] = append(byDescription[description], page.Address)
+		}
+	}
+	for description, addresses := range byDescription {
+		if len(addresses) > 2 && description != "" {
+			for _, address := range addresses {
+				add("search/unique-description", address, "several pages share one meta description", "describe what is on each page")
+			}
+		}
+	}
+	return out
 }
 
 func summarizeLiveFindings(findings []Finding, checked int) []Finding {

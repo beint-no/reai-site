@@ -2505,3 +2505,11 @@ body {
   }
 }
 .turnstile-widget{max-width:100%}.turnstile-widget:empty{display:none}
+/* iPhones zoom in on the page when a field with text under 16px gets focus. */
+@media (pointer: coarse) {
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}

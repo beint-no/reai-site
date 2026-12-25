@@ -1057,6 +1057,19 @@ func scanHTMLFile(repo *RepoContext, f SourceFile, rulePrefix string, out []Find
 				} else if equalFoldASCII(metaName, "description") && trimSpaceASCII(metaContent) != "" {
 					hasMetaDesc = true
 				}
+				if equalFoldASCII(metaProp, "og:image") && ruleEnabled("html/og-image-format", rulePrefix) {
+					if address, _, _ := strings.Cut(trimSpaceASCII(metaContent), "?"); hasSuffixFoldASCII(address, ".avif") || hasSuffixFoldASCII(address, ".svg") {
+						out = append(out, Finding{
+							Rule:     "html/og-image-format",
+							Severity: SeverityError,
+							Repo:     repo.Name,
+							File:     f.RelPath,
+							Line:     lineAt(lt),
+							Message:  fmt.Sprintf("og:image %q is in a format that LinkedIn, Slack and others do not show", address),
+							Hint:     "use a JPEG or PNG of about 1200x630; for ReAI product images use shareImageUrl(url) from @reai/site-sdk",
+						})
+					}
+				}
 				if !reportedOgImage && equalFoldASCII(metaProp, "og:image") && ruleEnabled("html/og-image-absolute", rulePrefix) {
 					val := trimSpaceASCII(metaContent)
 					if val != "" && !hasPrefixFoldASCII(val, "https://") {

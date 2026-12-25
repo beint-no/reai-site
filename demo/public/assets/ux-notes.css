@@ -164,7 +164,7 @@
 [data-cro-worksheet] form p {width:100%;font-size:13px;margin:0}
 .ux-worksheet-grid {display:grid;grid-template-columns:1fr 1fr;gap:36px}
 .ux-worksheet-grid label {display:block;font-weight:600;margin:25px 0 10px}
-.ux-worksheet-grid textarea {width:100%;padding:16px;border:1px solid #859a8e;font:inherit;font-size:15px;line-height:1.65;resize:vertical}
+.ux-worksheet-grid textarea {width:100%;padding:16px;border:1px solid #859a8e;font:inherit;font-size:16px;line-height:1.65;resize:vertical}
 .ux-worksheet-grid aside {background:#f4f7f3;padding:24px;align-self:start;overflow-wrap:anywhere}
 .ux-worksheet-grid aside h2 {font-size:26px;margin-top:0}
 .ux-worksheet-preview section {border-top:1px solid #ccd8d1;padding-top:14px;margin-top:22px}
