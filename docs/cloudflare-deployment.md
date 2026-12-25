@@ -27,6 +27,12 @@ Cloudflare keeps every static file close to the visitor and replaces it on deplo
 
 So do not set `Cache-Control` for CSS, JavaScript and stored pages, and do not add version numbers such as `?v=12`. A version number is easy to forget, a module loaded under two versions runs twice, and during a deploy the new address can still return the old file. In a Worker, `createStaticSiteWorker`, `withAssetHeaders` and `handlePublicAssetRoutes` from the SDK follow this table, and `assetCacheControl(pathname, otherFiles)` does the same for your own code. The linter checks `_headers` and version numbers, and `-live` checks what the live sites answer.
 
+## Fetching the next page early
+
+When a visitor hovers over or taps a link, the browser can fetch that page before it is opened. Static sites do this automatically. In other Workers, wrap the exported Worker: `export default withLinkPrefetch({ async fetch(request, env, ctx) { … } })`. It works in Chrome and in Safari from 27.3.
+
+A `GET` link must therefore never change anything. Cart, checkout, order, account, admin and search pages, and links that contain `market=`, `country=` or `logout`, are left out. Add `data-no-prefetch` to leave out another link. Scripts on the page do not run early, so visits are not counted twice.
+
 ## ReAI-managed sites
 
 `.github/workflows/deploy.yml` in the site repository calls the shared [`build-storefront.yml`](../.github/workflows/build-storefront.yml). It reads `wrangler.jsonc`, runs `build.command`, bundles the Worker with [sky](https://github.com/beint-no/sky), runs the site's tests with `node --test`, and waits until ReAI has deployed the result.

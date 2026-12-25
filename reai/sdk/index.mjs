@@ -49,6 +49,7 @@ export {
   htmlResponse,
   jsonResponse,
   withAssetHeaders,
+  withLinkPrefetch,
 } from "./worker/response.mjs";
 export { assertSafeCheckoutUrl, isCheckoutEnabled, isSameOriginRequest } from "./worker/checkout.mjs";
 export { verifyTurnstileToken } from "./worker/turnstile.mjs";

@@ -69,6 +69,7 @@ import {
   verifyWebhookHmac,
   withAssetHeaders,
   withHsts,
+  withLinkPrefetch,
 } from "./index.mjs";
 
 test("SDK exports package metadata", () => {
@@ -1273,4 +1274,43 @@ test("createStaticSiteWorker and withAssetHeaders preserve caching on 304 Not Mo
   );
   assert.equal(wrapped301.status, 301);
   assert.equal(wrapped301.headers.get("Cache-Control"), "public, max-age=3600");
+});
+
+test("withLinkPrefetch serves the rules and marks pages, and leaves everything else alone", async () => {
+  const reply = (/** @type {string} */ path) => {
+    if (path === "/") return new Response("page", { headers: { "Content-Type": "text/html; charset=utf-8", "Set-Cookie": "a=1" } });
+    if (path === "/about" || path === "/styles.css") return new Response(null, { status: 304 });
+    if (path === "/own") return new Response("page", { headers: { "Content-Type": "text/html", "Speculation-Rules": '"/own.json"' } });
+    if (path === "/gone") return new Response("gone", { status: 404, headers: { "Content-Type": "text/html" } });
+    return Response.json({ ok: true });
+  };
+  const scheduled = () => {};
+  const worker = withLinkPrefetch({
+    fetch: (/** @type {Request} */ request) => reply(new URL(request.url).pathname),
+    scheduled,
+  });
+  const get = (/** @type {string} */ path) => worker.fetch(new Request(`https://shop.no${path}`));
+  const header = async (/** @type {string} */ path) => (await get(path)).headers.get("Speculation-Rules");
+
+  assert.equal(worker.scheduled, scheduled);
+  assert.equal(await header("/"), `"${SPECULATION_RULES_PATH}"`);
+  assert.equal((await get("/")).headers.get("Set-Cookie"), "a=1");
+  assert.equal(await header("/about"), `"${SPECULATION_RULES_PATH}"`);
+  assert.equal(await header("/own"), '"/own.json"');
+  for (const path of ["/styles.css", "/gone", "/data"]) assert.equal(await header(path), null, path);
+
+  const rules = /** @type {any} */ (await (await get(SPECULATION_RULES_PATH)).json());
+  const excluded = rules.prefetch[0].where.and[1].not.href_matches;
+  for (const path of ["/cart", "/en/cart", "/account/login", "/checkout/1", "/nb/admin"]) {
+    assert.ok(excluded.some((/** @type {string} */ pathname) => new URLPattern({ pathname }).test({ pathname: path })), path);
+  }
+  assert.ok(!excluded.some((/** @type {string} */ pathname) => new URLPattern({ pathname }).test({ pathname: "/products/shoe" })));
+});
+
+test("static sites fetch the next page on hover or tap", async () => {
+  const worker = createStaticSiteWorker();
+  const env = { ASSETS: { fetch: async () => new Response("page", { headers: { "Content-Type": "text/html" } }) } };
+  const page = await worker.fetch(new Request("https://site.no/"), env);
+  assert.equal(page.headers.get("Speculation-Rules"), `"${SPECULATION_RULES_PATH}"`);
+  assert.equal((await worker.fetch(new Request(`https://site.no${SPECULATION_RULES_PATH}`), env)).status, 200);
 });
