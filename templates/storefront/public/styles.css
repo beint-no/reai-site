@@ -548,8 +548,7 @@ button.button { border: 0; cursor: pointer; font-family: inherit; }
   border: 1px solid #b5c5bb;
   background: #fff;
   color: inherit;
-  font: inherit;
-  font-size: 0.8rem;
+  font: inherit; /* below 16px, iPhones zoom in when the field gets focus */
 }
 .index-sort {
   display: flex;

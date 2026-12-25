@@ -11,6 +11,9 @@ import (
 	"time"
 )
 
+// fleetAccountID is the Cloudflare account behind *.respiro.workers.dev. Sites in a customer's own account have no address there.
+const fleetAccountID = "d7c5a90b75a693cc738d69f92808f451"
+
 type liveTarget struct {
 	Repo       string
 	ApexDomain string
@@ -31,43 +34,63 @@ func liveRules() []Rule {
 			Description: "Verify live apex HTTPS (200 + HSTS + nosniff + homepage static assets), www->apex 301/308 redirect, and *.workers.dev 200 + X-Robots-Tag + robots.txt Disallow",
 			LiveOnly:    true,
 			RunHub: func(hub *HubContext) []Finding {
-				targets := collectLiveTargets(hub)
-				client := &http.Client{
-					Timeout: 12 * time.Second,
-					CheckRedirect: func(req *http.Request, via []*http.Request) error {
-						return http.ErrUseLastResponse
-					},
-				}
-
-				var (
-					mu       sync.Mutex
-					wg       sync.WaitGroup
-					findings []Finding
-				)
-				add := func(f Finding) {
-					mu.Lock()
-					findings = append(findings, f)
-					mu.Unlock()
-				}
-
-				for _, t := range targets {
-					wg.Go(func() {
-						if t.ApexDomain != "" {
-							checkApex(client, t, add)
-						}
-						if t.HasWWW && t.ApexDomain != "" {
-							checkWWW(client, t, add)
-						}
-						if t.WorkersDev != "" {
-							checkWorkersDev(client, t, t.ApexDomain == "", add)
-						}
-					})
-				}
-				wg.Wait()
-				return findings
+				return eachLiveTarget(hub, func(client *http.Client, t liveTarget, apexes map[string]bool, add func(Finding)) {
+					if t.ApexDomain != "" {
+						checkApex(client, t, apexes, add)
+					}
+					if t.HasWWW && t.ApexDomain != "" {
+						checkWWW(client, t, apexes, add)
+					}
+					if t.WorkersDev != "" {
+						checkWorkersDev(client, t, t.ApexDomain == "", add)
+					}
+				})
+			},
+		},
+		{
+			ID:          "live/html",
+			Severity:    SeverityError,
+			Description: "Apply the html/* rules to a sample of pages from each live domain, because most sites build their HTML in the Worker where a source scan cannot see it",
+			LiveOnly:    true,
+			RunHub: func(hub *HubContext) []Finding {
+				return eachLiveTarget(hub, func(client *http.Client, t liveTarget, _ map[string]bool, add func(Finding)) {
+					if t.ApexDomain != "" {
+						lintLivePages(client, "https://"+t.ApexDomain+"/", t.Repo, add)
+					}
+				})
 			},
 		},
 	}
+}
+
+// eachLiveTarget runs check for every live address at the same time and collects the findings.
+func eachLiveTarget(hub *HubContext, check func(client *http.Client, t liveTarget, apexes map[string]bool, add func(Finding))) []Finding {
+	targets := collectLiveTargets(hub)
+	apexes := map[string]bool{}
+	for _, t := range targets {
+		apexes[t.ApexDomain] = true
+	}
+	client := &http.Client{
+		Timeout: 12 * time.Second,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+	var (
+		mu       sync.Mutex
+		wg       sync.WaitGroup
+		findings []Finding
+	)
+	add := func(f Finding) {
+		mu.Lock()
+		findings = append(findings, f)
+		mu.Unlock()
+	}
+	for _, t := range targets {
+		wg.Go(func() { check(client, t, apexes, add) })
+	}
+	wg.Wait()
+	return findings
 }
 
 func collectLiveTargets(hub *HubContext) []liveTarget {
@@ -96,7 +119,7 @@ func collectLiveTargets(hub *HubContext) []liveTarget {
 				apexDomains = append(apexDomains, domain)
 			}
 			wdev := ""
-			if w.Name != "" && (w.WorkersDev == nil || *w.WorkersDev) {
+			if w.Name != "" && (w.WorkersDev == nil || *w.WorkersDev) && (w.AccountID == "" || w.AccountID == fleetAccountID) {
 				wdev = w.Name + ".respiro.workers.dev"
 			}
 			if len(apexDomains) > 0 {
@@ -126,8 +149,28 @@ func collectLiveTargets(hub *HubContext) []liveTarget {
 				}
 			}
 		}
+		// ReAI attaches the domains of managed sites, so their wrangler.jsonc does not list them.
+		for _, domain := range hub.LiveDomains[repo.Name] {
+			known := false
+			for _, t := range targets {
+				known = known || t.Repo == repo.Name && t.ApexDomain == domain
+			}
+			if !known {
+				targets = append(targets, liveTarget{Repo: repo.Name, ApexDomain: domain, HasWWW: strings.Count(domain, ".") == 1})
+			}
+		}
 	}
 	return targets
+}
+
+// redirectsToKnownSite reports whether a response sends visitors on to another of our live domains,
+// as an extra domain such as pplass.no does for p-plass.no.
+func redirectsToKnownSite(resp *http.Response, apexes map[string]bool) bool {
+	if resp.StatusCode != http.StatusMovedPermanently && resp.StatusCode != http.StatusPermanentRedirect {
+		return false
+	}
+	loc, err := resp.Location()
+	return err == nil && loc.Scheme == "https" && loc.Hostname() != resp.Request.URL.Hostname() && apexes[loc.Hostname()]
 }
 
 func isStaticAssetPath(p string) bool {
@@ -219,7 +262,7 @@ func checkHomepageAssets(client *http.Client, baseURL, html string, t liveTarget
 	wg.Wait()
 }
 
-func checkApex(client *http.Client, t liveTarget, add func(Finding)) {
+func checkApex(client *http.Client, t liveTarget, apexes map[string]bool, add func(Finding)) {
 	pageURL := "https://" + t.ApexDomain + "/"
 	resp, err := client.Get(pageURL)
 	if err != nil {
@@ -229,8 +272,15 @@ func checkApex(client *http.Client, t liveTarget, add func(Finding)) {
 	bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 512*1024))
 	resp.Body.Close()
 
+	if resp.StatusCode == http.StatusUnauthorized || redirectsToKnownSite(resp, apexes) {
+		return // behind a password on purpose, or an extra domain for another of our sites
+	}
 	if resp.StatusCode != http.StatusOK {
 		add(Finding{Rule: "live/http-checks", Severity: SeverityError, Repo: t.Repo, File: pageURL, Message: fmt.Sprintf("expected HTTP 200, got %d", resp.StatusCode), Hint: "inspect Cloudflare Worker logs and ensure `/` returns HTTP 200"})
+		return
+	}
+	if platform := otherPlatform(string(bodyBytes)); platform != "" {
+		add(Finding{Rule: "live/http-checks", Severity: SeverityWarn, Repo: t.Repo, File: pageURL, Message: "the domain still shows the old " + platform + " site, not this repository's Worker", Hint: "finish the domain switch, or clear the active domain in ReAI until then"})
 		return
 	}
 	hsts := resp.Header.Get("Strict-Transport-Security")
@@ -243,7 +293,7 @@ func checkApex(client *http.Client, t liveTarget, add func(Finding)) {
 	checkHomepageAssets(client, pageURL, string(bodyBytes), t, add)
 }
 
-func checkWWW(client *http.Client, t liveTarget, add func(Finding)) {
+func checkWWW(client *http.Client, t liveTarget, apexes map[string]bool, add func(Finding)) {
 	wwwURL := "https://www." + t.ApexDomain + "/"
 	resp, err := client.Get(wwwURL)
 	if err != nil {
@@ -253,6 +303,9 @@ func checkWWW(client *http.Client, t liveTarget, add func(Finding)) {
 	_, _ = io.Copy(io.Discard, resp.Body)
 	resp.Body.Close()
 
+	if redirectsToKnownSite(resp, apexes) {
+		return
+	}
 	if resp.StatusCode != http.StatusMovedPermanently && resp.StatusCode != http.StatusPermanentRedirect {
 		add(Finding{Rule: "live/http-checks", Severity: SeverityError, Repo: t.Repo, File: wwwURL, Message: fmt.Sprintf("expected 301/308 www redirect, got %d", resp.StatusCode), Hint: "call `handleCanonicalRedirect(request, { canonicalHost })` from `@reai/site-sdk` to redirect www -> apex with 301/308"})
 		return
@@ -274,6 +327,9 @@ func checkWorkersDev(client *http.Client, t liveTarget, checkAssets bool, add fu
 	bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 512*1024))
 	resp.Body.Close()
 
+	if resp.StatusCode == http.StatusUnauthorized {
+		return // behind a password on purpose
+	}
 	if resp.StatusCode != http.StatusOK {
 		add(Finding{Rule: "live/http-checks", Severity: SeverityError, Repo: t.Repo, File: pageURL, Message: fmt.Sprintf("workers.dev expected HTTP 200, got %d", resp.StatusCode), Hint: "inspect Cloudflare Worker logs and ensure the preview Worker serves HTTP 200"})
 	}
