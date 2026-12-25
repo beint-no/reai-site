@@ -15,13 +15,19 @@ export const DEFAULT_PUBLIC_ASSET_CACHE = "public, max-age=86400";
 export const REVALIDATE_CACHE = "public, max-age=0, must-revalidate";
 export const SPECULATION_RULES_PATH = "/reai/speculation-rules.json";
 
+/** Personal pages, also behind a language prefix such as `/en/cart`. */
 const DEFAULT_SPECULATION_EXCLUDE = [
   "/reai/*",
   "/api/*",
-  "/checkout*",
-  "/cart*",
-  "/search*",
+  ...["admin", "account", "checkout", "cart", "handlekurv", "order", "search"].flatMap((name) => [
+    `/${name}*`,
+    `/*/${name}*`,
+  ]),
 ];
+
+/** Links that do something when opened, such as choosing a market or logging out. */
+const NO_PREFETCH_LINKS =
+  '[rel~=nofollow], [download], [data-no-prefetch], [href*="market="], [href*="country="], [href*="logout"]';
 
 /**
  * Build an RFC 8288 `Link` preload header string for Cloudflare 103 Early Hints.
@@ -82,7 +88,7 @@ export function handleSpeculationRulesRoute(request, options = {}) {
           and: [
             { href_matches: options.include ?? "/*" },
             { not: { href_matches: options.exclude ?? DEFAULT_SPECULATION_EXCLUDE } },
-            { not: { selector_matches: "[rel~=nofollow], [download], [data-no-prefetch]" } },
+            { not: { selector_matches: NO_PREFETCH_LINKS } },
           ],
         },
         eagerness: options.eagerness ?? "moderate",
@@ -98,6 +104,36 @@ export function handleSpeculationRulesRoute(request, options = {}) {
     status: 200,
     headers,
   });
+}
+
+/**
+ * Wrap a Worker so browsers fetch the next page when a visitor hovers over or taps a link.
+ * Serves the rules and adds the `Speculation-Rules` header to pages. Only the page itself is fetched:
+ * its scripts do not run, so nothing is counted before the visitor opens it.
+ * `createStaticSiteWorker` already does this.
+ *
+ * @template {{ fetch: (request: any, env: any, ctx: any) => Response | Promise<Response> }} T
+ * @param {T} worker
+ * @param {Parameters<typeof handleSpeculationRulesRoute>[1]} [options]
+ * @returns {Omit<T, "fetch"> & { fetch: (request: Request, env?: any, ctx?: any) => Promise<Response> }}
+ */
+export function withLinkPrefetch(worker, options = {}) {
+  return {
+    ...worker,
+    async fetch(request, env, ctx) {
+      const rules = handleSpeculationRulesRoute(request, options);
+      if (rules) return rules;
+      const response = await worker.fetch(request, env, ctx);
+      const page =
+        response.status === 200
+          ? (response.headers.get("Content-Type") ?? "").includes("text/html")
+          : response.status === 304 && !/\.\w+$/.test(new URL(request.url).pathname);
+      if (!page || response.headers.has("Speculation-Rules")) return response;
+      const headers = new Headers(response.headers);
+      headers.set("Speculation-Rules", `"${options.path ?? SPECULATION_RULES_PATH}"`);
+      return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+    },
+  };
 }
 
 /**

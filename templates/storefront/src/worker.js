@@ -1,13 +1,11 @@
 import { ReaiSiteClient } from "../../../reai/client/index.mjs";
 import {
-  SPECULATION_RULES_PATH,
   buildEarlyHintsLink,
   createReaiClients,
   createStorefrontLoader,
   escapeHtml,
   extractAttribution,
   handleCanonicalRedirect,
-  handleSpeculationRulesRoute,
   loadVariantAvailability,
   parseCheckoutLines,
   readBoundedJson,
@@ -16,6 +14,7 @@ import {
   unwrapSiteDelivery,
   validateNewsletterPayload,
   validateStockSubscribePayload,
+  withLinkPrefetch,
 } from "../../../reai/sdk/index.mjs";
 import { storeContent } from "./store-content.js";
 import { language, ui } from "./ui-copy.js";
@@ -831,7 +830,7 @@ function isKnownGetRoute(pathname) {
   return false;
 }
 
-export default {
+export default withLinkPrefetch({
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (
@@ -869,9 +868,6 @@ export default {
       response.status === 200 &&
       (headers.get("content-type") || "").includes("text/html")
     ) {
-      if (!headers.has("speculation-rules")) {
-        headers.set("speculation-rules", `"${SPECULATION_RULES_PATH}"`);
-      }
       if (!headers.has("link")) {
         const preload = buildEarlyHintsLink([
           { href: "/styles.css", as: "style" },
@@ -892,7 +888,7 @@ export default {
       headers,
     });
   },
-};
+});
 
 async function handle(request, env, url, ctx) {
   const config = env.STOREFRONT_CONTENT || storeContent;
@@ -922,8 +918,6 @@ async function handle(request, env, url, ctx) {
       configured: Boolean(env.REAI_API_BASE_URL && env.REAI_SITE_CREDENTIAL),
     });
   }
-  const speculation = handleSpeculationRulesRoute(request);
-  if (speculation) return speculation;
   if (request.method !== "POST" && url.pathname === "/robots.txt") {
     const disallowAll = url.hostname.endsWith(".workers.dev");
     return new Response(

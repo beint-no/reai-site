@@ -6,6 +6,7 @@
  * - www -> apex 301 canonical redirects (preserving path and query string)
  * - *.workers.dev X-Robots-Tag noindex and Disallow-all /robots.txt
  * - HTTPS-only HSTS, CSP, X-Content-Type-Options, Referrer-Policy, Permissions-Policy
+ * - Links to other pages are fetched on hover or tap (`withLinkPrefetch`)
  * - Separate cache headers for CSS and JavaScript, other static assets and HTML pages, with no-store on errors
  */
 
@@ -16,7 +17,7 @@ import {
   handleCanonicalRedirect,
   handleWorkersDevRobots,
 } from "./security.mjs";
-import { REVALIDATE_CACHE, assetCacheControl } from "./response.mjs";
+import { REVALIDATE_CACHE, assetCacheControl, withLinkPrefetch } from "./response.mjs";
 
 const DEFAULT_STATIC_ASSET_RE =
   /\.(?:avif|css|eot|gif|ico|jpe?g|js|json|map|mp4|ogg|otf|png|svg|ttf|webm|webp|woff2?)$/i;
@@ -50,7 +51,7 @@ export function createStaticSiteWorker({
   immutablePath = (pathname) => DEFAULT_STATIC_ASSET_RE.test(pathname),
   beforeRequest,
 } = {}) {
-  return {
+  return withLinkPrefetch({
     /**
      * @param {Request} request
      * @param {{ ASSETS: { fetch: (req: Request) => Promise<Response> } } & Record<string, unknown>} env
@@ -129,5 +130,5 @@ export function createStaticSiteWorker({
         headers,
       });
     },
-  };
+  });
 }
