@@ -31,7 +31,7 @@ So do not set `Cache-Control` for CSS, JavaScript and stored pages, and do not a
 
 When a visitor hovers over or taps a link, the browser can fetch that page before it is opened. Static sites do this automatically. In other Workers, wrap the exported Worker: `export default withLinkPrefetch({ async fetch(request, env, ctx) { … } })`. It works in Chrome and in Safari from 27.3.
 
-A `GET` link must therefore never change anything. Cart, checkout, order, account, admin and search pages, and links that contain `market=`, `country=` or `logout`, are left out. Add `data-no-prefetch` to leave out another link. Scripts on the page do not run early, so visits are not counted twice.
+A `GET` link must therefore never change anything. Cart, checkout, order, account, admin and search pages, and links that contain `logout`, are left out. Add `data-no-prefetch` to other links that do something when opened, such as a link that saves the chosen market in a cookie. Scripts on the page do not run early, so visits are not counted twice.
 
 ## ReAI-managed sites
 
