@@ -31,6 +31,7 @@ test('public educational responses agree in head and headers, deterministically 
   for(const lang of ['nb','en']){const r=await worker.fetch(new Request('https://nettbutikk.reai.no/ux/group/choose-products/?lang='+lang,{headers:{Cookie:'reai-demo-lang=en'}}),env,ctx),html=await r.text();
     assert.equal(r.headers.get('X-Robots-Tag'),'index, follow');assert.match(html,/<meta name="robots" content="index, follow">/);
     assert.equal((html.match(/<title>/g)||[]).length,1);assert.equal((html.match(/name="description"/g)||[]).length,1);assert.match(html,/<link rel="canonical"/);
+    assert.match(html,/<meta property="og:image" content="https:\/\/nettbutikk\.reai\.no\/assets\/og-image\.jpg">/);
     for(const locale of ['nb','en','x-default'])assert.ok(html.includes('hreflang="'+locale+'"'));
     assert.match(html,new RegExp('<html lang="'+lang+'"'));assert.doesNotMatch(html,/AggregateRating|"@type":"Product"/);
   }
