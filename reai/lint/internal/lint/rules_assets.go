@@ -378,6 +378,14 @@ func assetRules() []Rule {
 			},
 		},
 		{
+			ID:          "assets/no-duplicate-font",
+			Severity:    SeverityError,
+			Description: "Prohibit the same font file under several names, which browsers download once per name; a variable font needs one @font-face with a weight range",
+			RunRepo: func(_ *HubContext, repo *RepoContext) []Finding {
+				return findDuplicateFonts(repo)
+			},
+		},
+		{
 			ID:          "assets/prefer-woff2-fonts",
 			Severity:    SeverityError,
 			Description: "Prohibit legacy webfont formats (.ttf, .otf, .eot, .woff) under public/; use .woff2",
@@ -1132,4 +1140,43 @@ func findVersionQuery(content string) []int {
 
 func isAddressByte(b byte) bool {
 	return b == '/' || b == '.' || b == '-' || b == '_' || '0' <= b && b <= '9' || 'a' <= b && b <= 'z' || 'A' <= b && b <= 'Z'
+}
+
+// findDuplicateFonts reports font files with identical bytes in the same public directory.
+func findDuplicateFonts(repo *RepoContext) []Finding {
+	bySize := map[string][]PublicAsset{} // public root and size -> fonts
+	for _, a := range repo.PublicAssets {
+		if a.Ext == ".woff2" && a.Size > 0 {
+			key := fmt.Sprint(strings.TrimSuffix(a.RelPath, a.WebPath), a.Size)
+			bySize[key] = append(bySize[key], a)
+		}
+	}
+	var out []Finding
+	for _, key := range slices.Sorted(maps.Keys(bySize)) {
+		if len(bySize[key]) < 2 {
+			continue
+		}
+		first := map[[32]byte]PublicAsset{}
+		for _, a := range bySize[key] {
+			data, err := os.ReadFile(filepath.Join(repo.AbsPath, filepath.FromSlash(a.RelPath)))
+			if err != nil {
+				continue
+			}
+			sum := sha256.Sum256(data)
+			original, seen := first[sum]
+			if !seen {
+				first[sum] = a
+				continue
+			}
+			out = append(out, Finding{
+				Rule:     "assets/no-duplicate-font",
+				Severity: SeverityError,
+				Repo:     repo.Name,
+				File:     a.RelPath,
+				Message:  fmt.Sprintf("is the same file as %s, so visitors download %d KB twice", original.WebPath, a.Size/1024),
+				Hint:     "keep one file and one @font-face; for a variable font give the range, such as font-weight: 400 700",
+			})
+		}
+	}
+	return out
 }

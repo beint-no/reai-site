@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"encoding/binary"
 	"fmt"
+	"image"
+	_ "image/jpeg"
+	_ "image/png"
 	"os"
 	"path"
 	"path/filepath"
@@ -19,6 +22,9 @@ const (
 
 var (
 	pictureRe    = regexp.MustCompile(`(?is)<picture\b.*?</picture\s*>`)
+	linkTagRe    = regexp.MustCompile(`(?is)<link\b[^>]*>`)
+	iconRelRe    = regexp.MustCompile(`(?is)\srel\s*=\s*["']?(?:shortcut )?(?:icon|apple-touch-icon)\b`)
+	linkHrefRe   = regexp.MustCompile(`(?is)\shref\s*=\s*["']([^"'?#$]+)`)
 	imgTagRe     = regexp.MustCompile(`(?is)<img\b[^>]*>`)
 	imgSrcRe     = regexp.MustCompile(`(?is)\ssrc\s*=\s*["']([^"'?#]+)`)
 	imgSrcsetRe  = regexp.MustCompile(`(?is)\ssrcset\s*=`)
@@ -52,6 +58,14 @@ func markupRules() []Rule {
 			Description: "Large local images (1000 px or wider, 40 KB or more) should offer smaller versions through srcset so phones do not download the desktop file",
 			RunRepo: func(_ *HubContext, repo *RepoContext) []Finding {
 				return findLargeImagesWithoutSrcset(repo)
+			},
+		},
+		{
+			ID:          "html/icon-square",
+			Severity:    SeverityWarn,
+			Description: "Site icons must be square; Google squeezes or crops other shapes in search results",
+			RunRepo: func(_ *HubContext, repo *RepoContext) []Finding {
+				return findIconsNotSquare(repo)
 			},
 		},
 		{
@@ -133,27 +147,100 @@ func findObjectText(repo *RepoContext) []Finding {
 	return out
 }
 
-// avifWidth reads the image width from the AVIF header ("ispe" boxes; the largest is the full image).
-func avifWidth(file string) int {
+// avifSize reads the image size from the AVIF header ("ispe" boxes; the largest is the full image).
+func avifSize(file string) (width, height int) {
 	f, err := os.Open(file)
 	if err != nil {
-		return 0
+		return 0, 0
 	}
 	defer f.Close()
 	head := make([]byte, 4096)
 	n, _ := f.Read(head)
 	head = head[:n]
-	width := 0
 	for {
 		at := bytes.Index(head, avifExtentID)
-		if at < 0 || at+12 > len(head) {
-			return width
+		if at < 0 || at+16 > len(head) {
+			return width, height
 		}
-		if at+16 <= len(head) {
-			width = max(width, int(binary.BigEndian.Uint32(head[at+8:at+12])))
+		if w := int(binary.BigEndian.Uint32(head[at+8 : at+12])); w > width {
+			width, height = w, int(binary.BigEndian.Uint32(head[at+12:at+16]))
 		}
 		head = head[at+4:]
 	}
+}
+
+// iconSize returns the size of a raster icon, or zeros for formats it does not read, such as SVG and ICO.
+func iconSize(file, ext string) (width, height int) {
+	switch ext {
+	case ".avif":
+		return avifSize(file)
+	case ".png", ".jpg", ".jpeg":
+		f, err := os.Open(file)
+		if err != nil {
+			return 0, 0
+		}
+		defer f.Close()
+		config, _, err := image.DecodeConfig(f)
+		if err != nil {
+			return 0, 0
+		}
+		return config.Width, config.Height
+	}
+	return 0, 0
+}
+
+// findIconsNotSquare reports each local icon once, at the first page or Worker source that links to it.
+func findIconsNotSquare(repo *RepoContext) []Finding {
+	if len(repo.PublicAssets) == 0 {
+		return nil
+	}
+	checked := map[string]bool{}
+	var out []Finding
+	check := func(f SourceFile) {
+		if !strings.Contains(f.Content, "icon") {
+			return
+		}
+		for _, span := range linkTagRe.FindAllStringIndex(f.Content, -1) {
+			tag := f.Content[span[0]:span[1]]
+			href := linkHrefRe.FindStringSubmatch(tag)
+			if href == nil || !iconRelRe.MatchString(tag) {
+				continue
+			}
+			for _, a := range repo.PublicAssets {
+				root := strings.TrimSuffix(a.RelPath, a.WebPath)
+				webPath := href[1]
+				if !strings.HasPrefix(webPath, "/") {
+					webPath = path.Join("/", path.Dir(strings.TrimPrefix(f.RelPath, root)), webPath)
+				}
+				if a.WebPath != webPath || !strings.HasPrefix(f.RelPath, strings.TrimSuffix(root, "public")) || checked[a.RelPath] {
+					continue
+				}
+				checked[a.RelPath] = true
+				width, height := iconSize(filepath.Join(repo.AbsPath, filepath.FromSlash(a.RelPath)), a.Ext)
+				if 10*max(width-height, height-width) <= max(width, height) { // unreadable, or close enough to square
+					continue
+				}
+				out = append(out, Finding{
+					Rule:     "html/icon-square",
+					Severity: SeverityWarn,
+					Repo:     repo.Name,
+					File:     f.RelPath,
+					Line:     strings.Count(f.Content[:span[0]], "\n") + 1,
+					Message:  fmt.Sprintf("the site icon %s is %d×%d px, so search results squeeze or crop it", webPath, width, height),
+					Hint:     "use a square mark, as SVG or as PNG of at least 48×48 px",
+				})
+			}
+		}
+	}
+	for _, f := range repo.FrontendHTML {
+		check(f)
+	}
+	for _, f := range repo.WorkerSources {
+		if !isVendoredReaiPath(f.RelPath) {
+			check(f)
+		}
+	}
+	return out
 }
 
 func findLargeImagesWithoutSrcset(repo *RepoContext) []Finding {
@@ -203,7 +290,7 @@ func findLargeImagesWithoutSrcset(repo *RepoContext) []Finding {
 					continue
 				}
 				if _, seen := widths[asset.RelPath]; !seen {
-					widths[asset.RelPath] = avifWidth(filepath.Join(repo.AbsPath, filepath.FromSlash(asset.RelPath)))
+					widths[asset.RelPath], _ = avifSize(filepath.Join(repo.AbsPath, filepath.FromSlash(asset.RelPath)))
 				}
 				if widths[asset.RelPath] < largeImageMinWidth {
 					continue
