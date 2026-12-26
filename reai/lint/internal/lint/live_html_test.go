@@ -223,3 +223,50 @@ func TestObjectText(t *testing.T) {
 		}
 	}
 }
+
+func TestDuplicateFonts(t *testing.T) {
+	dir := t.TempDir()
+	var assets []PublicAsset
+	for rel, data := range map[string]string{
+		"public/fonts/a-400.woff2":     "same font",
+		"public/fonts/a-700.woff2":     "same font",
+		"public/fonts/b-400.woff2":     "samE font",
+		"two/public/fonts/a-400.woff2": "same font",
+	} {
+		file := filepath.Join(dir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		_, web, _ := strings.Cut(rel, "public")
+		assets = append(assets, PublicAsset{RelPath: rel, WebPath: web, Ext: ".woff2", Size: int64(len(data))})
+	}
+	slices.SortFunc(assets, func(a, b PublicAsset) int { return strings.Compare(a.RelPath, b.RelPath) })
+	got := findDuplicateFonts(&RepoContext{Name: "site", AbsPath: dir, PublicAssets: assets})
+	if len(got) != 1 || got[0].File != "public/fonts/a-700.woff2" || !strings.Contains(got[0].Message, "/fonts/a-400.woff2") {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestIconSquare(t *testing.T) {
+	dir := t.TempDir()
+	wide := writeAvif(t, dir, "public/assets/logo.avif", 1600, 4096)
+	square := writeAvif(t, dir, "public/assets/mark.avif", 600, 4096)
+	cases := map[string]bool{
+		`<link rel="icon" href="/assets/logo.avif">`:             true,
+		`<link rel="icon" href="assets/logo.avif?v=2">`:          true,
+		`<link href="/assets/logo.avif" rel="apple-touch-icon">`: true,
+		`<link rel="icon" href="/assets/mark.avif">`:             false,
+		`<link rel="icon" href="/assets/missing.avif">`:          false,
+		`<link rel="preload" href="/assets/logo.avif">`:          false,
+	}
+	for html, want := range cases {
+		repo := &RepoContext{Name: "site", AbsPath: dir, PublicAssets: []PublicAsset{wide, square},
+			FrontendHTML: []SourceFile{{RelPath: "public/index.html", Content: html + html}}}
+		if got := len(findIconsNotSquare(repo)); got != map[bool]int{true: 1}[want] {
+			t.Errorf("%s: %d findings, want reported=%v", html, got, want)
+		}
+	}
+}
