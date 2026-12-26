@@ -61,7 +61,8 @@ export function applyPageMetadata(html,url,context={}) {
   if(title)html=html.replace(/<title>[^<]*<\/title>/i,`<title>${h(title)}</title>`);
   const actualTitle=title||(html.match(/<title>([^<]*)<\/title>/i)?.[1]||'ReAI test store');
   const alternates=meta.indexable?['nb','en','x-default'].map(lang=>`<link rel="alternate" hreflang="${lang}" href="${h(pageUrl(meta.path,lang==='en'?'en':'nb'))}">`).join(''):'';
-  const tags=`<meta name="description" content="${h(meta.description)}"><meta name="robots" content="${meta.robots}"><link rel="canonical" href="${h(meta.canonical)}">${alternates}<meta property="og:type" content="website"><meta property="og:site_name" content="ReAI"><meta property="og:title" content="${title?h(title):actualTitle}"><meta property="og:description" content="${h(meta.description)}"><meta property="og:url" content="${h(meta.canonical)}"><meta property="og:locale" content="${String(context.locale).startsWith('en')?'en_GB':'nb_NO'}">`;
+  const ogImage=/property="og:image"/i.test(html)?'':`<meta property="og:image" content="${publicOrigin}/assets/og-image.jpg">`;
+  const tags=`<meta name="description" content="${h(meta.description)}"><meta name="robots" content="${meta.robots}"><link rel="canonical" href="${h(meta.canonical)}">${alternates}<meta property="og:type" content="website"><meta property="og:site_name" content="ReAI"><meta property="og:title" content="${title?h(title):actualTitle}"><meta property="og:description" content="${h(meta.description)}"><meta property="og:url" content="${h(meta.canonical)}">${ogImage}<meta property="og:locale" content="${String(context.locale).startsWith('en')?'en_GB':'nb_NO'}">`;
   return html.replace('</head>',tags+'</head>');
 }
 export function educationalSitemap() {
