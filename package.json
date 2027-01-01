@@ -43,7 +43,7 @@
     "baseline 2025 with downstream"
   ],
   "devDependencies": {
-    "@cloudflare/workers-types": "5.20261217.1",
+    "@cloudflare/workers-types": "5.20261225.1",
     "typescript": "7.1.2"
   },
   "packageManager": "npm@12.2.3"
