@@ -3,7 +3,15 @@
  * Zero external dependencies.
  */
 
-/** @typedef {{ handle: string, countries?: string[], default?: boolean, locales?: string[], defaultLocale?: string }} SiteMarket */
+/** @typedef {{ handle: string, domain?: string | null, countries?: string[], default?: boolean, locales?: string[], defaultLocale?: string }} SiteMarket */
+
+function hostMatchesDomain(host, domain) {
+  if (!host || !domain) return false;
+  const candidate = String(host).trim().toLowerCase();
+  const target = String(domain).trim().toLowerCase();
+  if (!candidate || !target) return false;
+  return candidate === target || (!target.startsWith("www.") && candidate === `www.${target}`);
+}
 
 /**
  * Validate and normalize a locale URL path prefix (e.g. "" or "/nb").
@@ -40,16 +48,18 @@ export function stripPathPrefix(pathname, pathPrefix) {
 }
 
 /**
- * Select the best enabled market from explicit request, saved cookie, geo country, or default.
+ * Select the best enabled market from explicit request, request hostname (`market.domain`),
+ * saved cookie, geo country, or default.
  * Country selects an enabled market; currency alone never identifies a destination or price list.
  * @template {SiteMarket} T
  * @param {T[]} markets
- * @param {{ requested?: string | null | undefined, saved?: string | undefined, country?: string | null | undefined }} [context]
+ * @param {{ requested?: string | null | undefined, host?: string | null | undefined, saved?: string | undefined, country?: string | null | undefined }} [context]
  * @returns {T | undefined}
  */
-export function selectMarket(markets, { requested, saved, country } = {}) {
+export function selectMarket(markets, { requested, host, saved, country } = {}) {
   return (
     markets.find((market) => market.handle === requested) ||
+    markets.find((market) => hostMatchesDomain(host, market.domain)) ||
     markets.find((market) => market.handle === saved) ||
     markets.find((market) => Boolean(country && market.countries?.includes(country))) ||
     markets.find((market) => market.default) ||
@@ -61,11 +71,11 @@ export function selectMarket(markets, { requested, saved, country } = {}) {
  * Select both market and validated ISO delivery country for a storefront request.
  * @template {SiteMarket} T
  * @param {T[]} markets
- * @param {{ requested?: string | null | undefined, saved?: string | undefined, savedCountry?: string | undefined, country?: string | null | undefined }} [context]
+ * @param {{ requested?: string | null | undefined, host?: string | null | undefined, saved?: string | undefined, savedCountry?: string | undefined, country?: string | null | undefined }} [context]
  * @returns {{ market: T, country: string } | undefined}
  */
-export function selectDestination(markets, { requested, saved, savedCountry, country } = {}) {
-  const market = selectMarket(markets, { requested, saved, country });
+export function selectDestination(markets, { requested, host, saved, savedCountry, country } = {}) {
+  const market = selectMarket(markets, { requested, host, saved, country });
   if (!market) return undefined;
   const countries = market.countries?.length ? market.countries : ["NO"];
   const selectedCountry =

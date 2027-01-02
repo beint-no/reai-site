@@ -1329,3 +1329,47 @@ test("a JSON-LD script renders in a plain template string", () => {
   assert.equal(`${renderJsonLdScript({ name: "A" })}`, '<script type="application/ld+json">{"name":"A"}</script>');
   assert.equal(html`${renderJsonLdScript({ name: "A" })}`, '<script type="application/ld+json">{"name":"A"}</script>');
 });
+
+test("multi-domain canonical redirects and host-based market selection", async () => {
+  const redirNo = handleCanonicalRedirect(new Request("https://www.brand.no/shop?a=1"), {
+    canonicalHosts: ["brand.no", "brand.com", "www.brand.se"],
+  });
+  assert.equal(redirNo?.status, 301);
+  assert.equal(redirNo?.headers.get("Location"), "https://brand.no/shop?a=1");
+
+  const redirCom = handleCanonicalRedirect(new Request("https://www.brand.com/cart"), {
+    canonicalHosts: ["brand.no", "brand.com", "www.brand.se"],
+  });
+  assert.equal(redirCom?.status, 301);
+  assert.equal(redirCom?.headers.get("Location"), "https://brand.com/cart");
+
+  // Explicit www canonical host is never stripped
+  assert.equal(
+    handleCanonicalRedirect(new Request("https://www.brand.se/"), {
+      canonicalHosts: ["brand.no", "brand.com", "www.brand.se"],
+    }),
+    null,
+  );
+
+  const staticWorker = createStaticSiteWorker();
+  const env = {
+    REAI_CANONICAL_HOSTS: "brand.no,brand.com",
+    ASSETS: { fetch: async () => new Response("ok", { headers: { "Content-Type": "text/html" } }) },
+  };
+  const workerRedir = await staticWorker.fetch(new Request("https://www.brand.com/en"), env);
+  assert.equal(workerRedir.status, 301);
+  assert.equal(workerRedir.headers.get("Location"), "https://brand.com/en");
+
+  const markets = [
+    { handle: "no", domain: "brand.no", countries: ["NO"], default: true },
+    { handle: "se", domain: "brand.se", countries: ["SE"] },
+    { handle: "intl", domain: "brand.com", countries: ["US", "GB"] },
+  ];
+  assert.equal(selectMarket(markets, { host: "brand.se", saved: "no" })?.handle, "se");
+  assert.equal(selectMarket(markets, { host: "www.brand.com", country: "NO" })?.handle, "intl");
+  assert.equal(selectMarket(markets, { requested: "no", host: "brand.se" })?.handle, "no");
+  assert.deepEqual(selectDestination(markets, { host: "brand.se", country: "NO" }), {
+    market: markets[1],
+    country: "SE",
+  });
+});
