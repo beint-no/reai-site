@@ -841,10 +841,19 @@ export default withLinkPrefetch({
       url.protocol = "https:";
       return Response.redirect(url.href, 308);
     }
+    const configuredCanonicalHosts = String(env.REAI_CANONICAL_HOSTS || "")
+      .split(",")
+      .map((host) => host.trim().toLowerCase())
+      .filter(Boolean);
     const configuredCanonical = String(env.REAI_CANONICAL_HOST || "")
       .trim()
       .toLowerCase();
-    if (configuredCanonical && !configuredCanonical.startsWith("www.")) {
+    if (configuredCanonicalHosts.length) {
+      const redirect = handleCanonicalRedirect(request, {
+        canonicalHosts: configuredCanonicalHosts,
+      });
+      if (redirect) return redirect;
+    } else if (configuredCanonical && !configuredCanonical.startsWith("www.")) {
       const redirect = handleCanonicalRedirect(request, {
         canonicalHost: configuredCanonical,
       });

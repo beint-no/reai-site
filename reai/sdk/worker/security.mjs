@@ -37,18 +37,27 @@ export function applySecurityHeaders(headers, options) {
 
 /**
  * Redirect www.<canonicalHost> to https://<canonicalHost>, preserving path and query string.
+ * Supports either a single `canonicalHost` or multiple `canonicalHosts` (e.g. multi-domain markets).
  * Returns null if the request does not require a canonical redirect.
  * @param {Request} request
- * @param {{ canonicalHost: string, status?: 301 | 308 }} options
+ * @param {{ canonicalHost?: string, canonicalHosts?: string[], status?: 301 | 308 }} options
  * @returns {Response | null}
  */
 export function handleCanonicalRedirect(request, options) {
   const url = new URL(request.url);
-  const canonical = options.canonicalHost.toLowerCase().replace(/^www\./, "");
-  if (url.hostname.toLowerCase() !== `www.${canonical}`) {
+  const requestHost = url.hostname.toLowerCase();
+  const candidates = Array.isArray(options.canonicalHosts)
+    ? options.canonicalHosts
+        .map((host) => String(host || "").trim().toLowerCase())
+        .filter((host) => host && !host.startsWith("www."))
+    : options.canonicalHost
+      ? [options.canonicalHost.trim().toLowerCase().replace(/^www\./, "")].filter(Boolean)
+      : [];
+  const matched = candidates.find((canonical) => requestHost === `www.${canonical}`);
+  if (!matched) {
     return null;
   }
-  const target = `https://${canonical}${url.pathname}${url.search}`;
+  const target = `https://${matched}${url.pathname}${url.search}`;
   const headers = new Headers({ Location: target, "Cache-Control": "public, max-age=3600" });
   if (url.protocol === "https:") {
     headers.set("Strict-Transport-Security", DEFAULT_HSTS);

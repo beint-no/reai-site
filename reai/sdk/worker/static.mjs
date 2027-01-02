@@ -30,6 +30,7 @@ export const DEFAULT_STATIC_CSP =
  *
  * @param {{
  *   canonicalHost?: string,
+ *   canonicalHosts?: string[],
  *   contentSecurityPolicy?: string,
  *   permissionsPolicy?: string,
  *   referrerPolicy?: string,
@@ -42,6 +43,7 @@ export const DEFAULT_STATIC_CSP =
  */
 export function createStaticSiteWorker({
   canonicalHost,
+  canonicalHosts,
   contentSecurityPolicy = DEFAULT_STATIC_CSP,
   permissionsPolicy = DEFAULT_PERMISSIONS_POLICY,
   referrerPolicy = "strict-origin-when-cross-origin",
@@ -59,13 +61,23 @@ export function createStaticSiteWorker({
      */
     async fetch(request, env, context) {
       const url = new URL(request.url);
+      const rawCanonicalList = env?.["REAI_CANONICAL_HOSTS"];
+      const envCanonicalHosts =
+        typeof rawCanonicalList === "string"
+          ? rawCanonicalList.split(",").map((h) => h.trim()).filter(Boolean)
+          : [];
       const rawCanonical = env?.["REAI_CANONICAL_HOST"];
       const effectiveCanonicalHost =
         canonicalHost || (typeof rawCanonical === "string" ? rawCanonical.trim() : "");
+      const effectiveCanonicalHosts = Array.isArray(canonicalHosts) && canonicalHosts.length
+        ? canonicalHosts
+        : envCanonicalHosts;
 
-      if (effectiveCanonicalHost) {
+      if (effectiveCanonicalHosts.length || effectiveCanonicalHost) {
         const redirect = handleCanonicalRedirect(request, {
-          canonicalHost: effectiveCanonicalHost,
+          ...(effectiveCanonicalHosts.length
+            ? { canonicalHosts: effectiveCanonicalHosts }
+            : { canonicalHost: effectiveCanonicalHost }),
           status: 301,
         });
         if (redirect) {

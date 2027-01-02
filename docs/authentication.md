@@ -10,7 +10,8 @@ ReAI storefronts use two strictly separated, server-side bearer token tiers—ne
 | `REAI_SITE_CREDENTIAL` | `secret` | Site delivery API (`/site/v1/*`): catalog, live stock, checkout, newsletter, analytics |
 | `REAI_API_TOKEN` | `secret` | Optional tenant Public API (`/api/*`): subscriptions, invoices, bookings, customer portals (provisioned with zero scopes by default on managed storefronts—grant only needed scopes in ReAI Settings) |
 | `REAI_TENANT_ID` | `var` | Optional explicit `X-Tenant-Id` header for multi-tenant Public API tokens |
-| `REAI_CANONICAL_HOST` | `var` | Active custom domain injected by managed storefront deploys for canonical `www` → apex redirects and URLs |
+| `REAI_CANONICAL_HOST` | `var` | Primary active custom domain injected by managed storefront deploys for canonical `www` → apex redirects and URLs |
+| `REAI_CANONICAL_HOSTS` | `var` | Comma-separated list of active canonical domains (primary domain plus any per-market domains) injected by managed storefront deploys |
 
 Set secrets via Wrangler's prompt (or ignored `.dev.vars` locally):
 
