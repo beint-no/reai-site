@@ -1418,6 +1418,8 @@ export interface components {
             /** @description The site's default market. Markets are listed default first, so the first market is the default. */
             default: boolean;
             defaultLocale: string;
+            /** @description Optional dedicated domain bound to this market (e.g. brand.no or brand.se). Null when served under the site's primary activeDomain. */
+            domain?: string | null;
             handle: string;
             /** Format: uuid */
             id: string;
