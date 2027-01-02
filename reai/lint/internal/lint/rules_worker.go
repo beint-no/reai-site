@@ -1354,5 +1354,103 @@ func workerRules() []Rule {
 				return out
 			},
 		},
+		{
+			ID:          "worker/cache-waituntil",
+			Severity:    SeverityWarn,
+			Description: "Pass Worker ctx to cache.getOrFetch(key, fetcher, ctx) so cache writes and SWR refreshes run in waitUntil",
+			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
+				var out []Finding
+				for _, f := range repo.WorkerSources {
+					if isVendoredReaiPath(f.RelPath) || strings.Contains(f.RelPath, ".test.") {
+						continue
+					}
+					if !strings.Contains(f.Content, ".getOrFetch(") {
+						continue
+					}
+					code := f.Content
+					for offset := 0; offset < len(code); {
+						idx := strings.Index(code[offset:], ".getOrFetch(")
+						if idx < 0 {
+							break
+						}
+						openParen := offset + idx + len(".getOrFetch")
+						lineStart := strings.LastIndexByte(code[:openParen], '\n') + 1
+						trimmedLine := strings.TrimSpace(code[lineStart:openParen])
+						if strings.HasPrefix(trimmedLine, "//") || strings.HasPrefix(trimmedLine, "*") {
+							offset = openParen + 1
+							continue
+						}
+						closePos := callEnd(code, openParen)
+						if closePos <= openParen+1 {
+							break
+						}
+						args := code[openParen+1 : closePos-1]
+						if countTopLevelCommas(args) < 2 {
+							out = append(out, Finding{
+								Rule:     "worker/cache-waituntil",
+								Severity: SeverityWarn,
+								Repo:     repo.Name,
+								File:     f.RelPath,
+								Line:     lineNumberAt(code, openParen),
+								Message:  "getOrFetch() is called without ctx (blocks responses on cache.put and disables background SWR)",
+								Hint:     "pass the Worker execution context as the 3rd argument: cache.getOrFetch(key, fetcher, ctx)",
+							})
+						}
+						offset = closePos
+					}
+				}
+				return out
+			},
+		},
 	}
+}
+
+func countTopLevelCommas(s string) int {
+	commas := 0
+	depth := 0
+	var quote byte
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if quote != 0 {
+			if c == '\\' {
+				i++
+			} else if c == quote {
+				quote = 0
+			}
+			continue
+		}
+		if c == '/' && i+1 < len(s) {
+			if s[i+1] == '/' {
+				if nl := strings.IndexByte(s[i+2:], '\n'); nl >= 0 {
+					i += 2 + nl
+				} else {
+					break
+				}
+				continue
+			}
+			if s[i+1] == '*' {
+				if end := strings.Index(s[i+2:], "*/"); end >= 0 {
+					i += 3 + end
+				} else {
+					break
+				}
+				continue
+			}
+		}
+		switch c {
+		case '\'', '"', '`':
+			quote = c
+		case '(', '{', '[':
+			depth++
+		case ')', '}', ']':
+			if depth > 0 {
+				depth--
+			}
+		case ',':
+			if depth == 0 {
+				commas++
+			}
+		}
+	}
+	return commas
 }

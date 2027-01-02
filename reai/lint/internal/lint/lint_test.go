@@ -1775,3 +1775,87 @@ func TestToolchainMinimum(t *testing.T) {
 		}
 	}
 }
+
+func TestWorkerPerformanceWarnings(t *testing.T) {
+	dir := t.TempDir()
+	write := func(rel, body string) {
+		t.Helper()
+		p := filepath.Join(dir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("wrangler.jsonc", `{
+		"$schema": "https://unpkg.com/wrangler/config-schema.json",
+		"name": "perf-warn",
+		"main": "src/worker.js",
+		"compatibility_date": "2026-12-16",
+		"observability": { "enabled": true },
+		"assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true }
+	}`)
+	write("public/images/hero.avif", "fake-avif")
+	write("src/worker.js", `export default {
+  async fetch(request, env, ctx) {
+    const data = await cache.getOrFetch("site", async () => ({ status: 200, data: { a: 1, b: 2 } }));
+    return Response.json(data);
+  },
+};
+`)
+
+	hub, err := DiscoverSingleRepo(dir, DefaultPolicy())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]Severity{}
+	for _, f := range Run(hub, Options{}) {
+		got[f.Rule] = f.Severity
+	}
+	for _, want := range []string{"wrangler/selective-run-worker-first", "worker/cache-waituntil"} {
+		if got[want] != SeverityWarn {
+			t.Errorf("expected warn rule %s; got %v", want, got)
+		}
+	}
+
+	// Clean repo with selective run_worker_first (or auth-gated comment) and ctx passed to getOrFetch.
+	cleanDir := t.TempDir()
+	writeClean := func(rel, body string) {
+		t.Helper()
+		p := filepath.Join(cleanDir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeClean("wrangler.jsonc", `{
+		"$schema": "https://unpkg.com/wrangler/config-schema.json",
+		"name": "perf-clean",
+		"main": "src/worker.js",
+		"compatibility_date": "2026-12-16",
+		"observability": { "enabled": true },
+		// auth-gated static files
+		"assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true }
+	}`)
+	writeClean("public/images/hero.avif", "fake-avif")
+	writeClean("src/worker.js", `export default {
+  async fetch(request, env, ctx) {
+    const data = await cache.getOrFetch("site", async () => ({ status: 200, data: { a: 1, b: 2 } }), ctx);
+    return Response.json(data);
+  },
+};
+`)
+
+	cleanHub, err := DiscoverSingleRepo(cleanDir, DefaultPolicy())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range Run(cleanHub, Options{}) {
+		if f.Rule == "wrangler/selective-run-worker-first" || f.Rule == "worker/cache-waituntil" {
+			t.Errorf("unexpected performance warning on clean repo: %+v", f)
+		}
+	}
+}

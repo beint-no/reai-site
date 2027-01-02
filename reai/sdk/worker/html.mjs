@@ -3,6 +3,7 @@
  * Eliminates copy-pasted `escapeHtml` functions and prevents `</script>` JSON-LD XSS.
  */
 
+const HTML_ESCAPE_TEST_RE = /[&<>"']/;
 const HTML_ESCAPE_RE = /[&<>"']/g;
 /** @type {Record<string, string>} */
 const HTML_ESCAPE_MAP = {
@@ -13,6 +14,11 @@ const HTML_ESCAPE_MAP = {
   "'": "&#39;",
 };
 
+/** @param {string} ch */
+function replaceHtmlChar(ch) {
+  return HTML_ESCAPE_MAP[ch] ?? ch;
+}
+
 /**
  * Escape untrusted text for safe interpolation in HTML text nodes and quoted attributes.
  * @param {unknown} value
@@ -20,7 +26,8 @@ const HTML_ESCAPE_MAP = {
  */
 export function escapeHtml(value) {
   if (value === null || value === undefined) return "";
-  return String(value).replace(HTML_ESCAPE_RE, (ch) => HTML_ESCAPE_MAP[ch] ?? ch);
+  const str = String(value);
+  return HTML_ESCAPE_TEST_RE.test(str) ? str.replace(HTML_ESCAPE_RE, replaceHtmlChar) : str;
 }
 
 const RAW_HTML_BRAND = Symbol("reai.rawHtml");
@@ -80,20 +87,49 @@ export function escapeJsonLd(value) {
 }
 
 /**
- * Build a standards-compliant XML sitemap from absolute HTTPS URL entries.
- * @param {Array<string | { loc: string, lastmod?: string }>} entries
+ * Build a standards-compliant XML sitemap from absolute HTTPS URL entries, with optional hreflang alternates.
+ * @param {Array<string | { loc: string, lastmod?: string, alternates?: ReadonlyArray<{ hreflang: string, href: string }> }>} entries
  * @returns {string}
  */
 export function buildSitemapXml(entries) {
+  const rows = [];
+  let hasAlternates = false;
+  for (const entry of entries) {
+    const loc = typeof entry === "string" ? entry : entry.loc;
+    if (!loc || !loc.startsWith("https://")) continue;
+    const lastmod = typeof entry === "string" ? "" : entry.lastmod || "";
+    const modTag = lastmod ? `<lastmod>${escapeHtml(lastmod)}</lastmod>` : "";
+    let altTags = "";
+    if (typeof entry !== "string" && Array.isArray(entry.alternates)) {
+      for (const alt of entry.alternates) {
+        if (!alt?.hreflang || !alt.href || !alt.href.startsWith("https://")) continue;
+        hasAlternates = true;
+        altTags += `<xhtml:link rel="alternate" hreflang="${escapeHtml(alt.hreflang)}" href="${escapeHtml(alt.href)}"/>`;
+      }
+    }
+    rows.push(`  <url><loc>${escapeHtml(loc)}</loc>${modTag}${altTags}</url>`);
+  }
+  const xmlns = hasAlternates
+    ? 'xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml"'
+    : 'xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"';
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset ${xmlns}>\n${rows.join("\n")}\n</urlset>\n`;
+}
+
+/**
+ * Build a standards-compliant XML sitemap index so large or multi-market stores can split sitemaps into small child files.
+ * @param {Array<string | { loc: string, lastmod?: string }>} entries
+ * @returns {string}
+ */
+export function buildSitemapIndexXml(entries) {
   const rows = [];
   for (const entry of entries) {
     const loc = typeof entry === "string" ? entry : entry.loc;
     if (!loc || !loc.startsWith("https://")) continue;
     const lastmod = typeof entry === "string" ? "" : entry.lastmod || "";
     const modTag = lastmod ? `<lastmod>${escapeHtml(lastmod)}</lastmod>` : "";
-    rows.push(`  <url><loc>${escapeHtml(loc)}</loc>${modTag}</url>`);
+    rows.push(`  <sitemap><loc>${escapeHtml(loc)}</loc>${modTag}</sitemap>`);
   }
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${rows.join("\n")}\n</urlset>\n`;
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${rows.join("\n")}\n</sitemapindex>\n`;
 }
 
 /**

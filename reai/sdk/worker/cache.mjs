@@ -12,7 +12,9 @@
 const CACHE_HOST = "https://reai-site-cache.invalid";
 const DEFAULT_FRESH_SECONDS = 30;
 const DEFAULT_STALE_SECONDS = 3600;
+const DEFAULT_MEMORY_MS = 30_000;
 const MAX_SCOPE_CACHE_ENTRIES = 128;
+const MAX_MEMORY_ENTRIES = 32;
 
 /** @type {Map<string, string>} */
 const scopeCache = new Map();
@@ -47,6 +49,7 @@ export async function deriveCacheScope({ origin, apiBaseUrl, credential, version
  *   version?: string,
  *   freshSeconds?: number,
  *   freshMs?: number,
+ *   memoryMs?: number,
  *   swrMs?: number,
  *   staleSeconds?: number,
  *   retentionSeconds?: number,
@@ -56,6 +59,7 @@ export async function deriveCacheScope({ origin, apiBaseUrl, credential, version
  */
 export function createIsolatedSiteCache(options) {
   const freshMs = options.freshMs ?? (options.freshSeconds ?? DEFAULT_FRESH_SECONDS) * 1000;
+  const memoryMs = Math.max(0, Math.min(freshMs, options.memoryMs ?? DEFAULT_MEMORY_MS));
   const staleSeconds = options.retentionSeconds ?? options.staleSeconds ?? DEFAULT_STALE_SECONDS;
   const retentionMs = staleSeconds * 1000;
   const swrWindowMs =
@@ -66,6 +70,17 @@ export function createIsolatedSiteCache(options) {
   let scopePromise = null;
   /** @type {Map<string, Promise<unknown>>} */
   const inFlight = new Map();
+  /** @type {Map<string, { data: unknown, etag: string | null, cachedAt: number }>} */
+  const memCache = new Map();
+
+  /** @param {string} key @param {{ data: unknown, etag: string | null, cachedAt: number }} entry */
+  function setMem(key, entry) {
+    if (memoryMs <= 0) return;
+    if (memCache.size >= MAX_MEMORY_ENTRIES && !memCache.has(key)) {
+      memCache.clear();
+    }
+    memCache.set(key, entry);
+  }
 
   /**
    * @template T
@@ -109,6 +124,13 @@ export function createIsolatedSiteCache(options) {
     if (/availabilit/i.test(key)) {
       throw new Error(`Refusing to cache live availability key "${key}" in caches.default`);
     }
+    const now = Date.now();
+    if (memoryMs > 0) {
+      const memHit = memCache.get(key);
+      if (memHit && now - memHit.cachedAt < memoryMs) {
+        return maybeClone(/** @type {T} */ (memHit.data));
+      }
+    }
     const cache = getCache();
     const scope = await getScope();
     const cacheUrl = `${CACHE_HOST}/${scope}/${encodeURIComponent(key)}`;
@@ -130,7 +152,6 @@ export function createIsolatedSiteCache(options) {
       }
     }
 
-    const now = Date.now();
     const refresh = () => {
       const existing = inFlight.get(key);
       if (existing) {
@@ -150,6 +171,7 @@ export function createIsolatedSiteCache(options) {
                 etag: res.etag ?? null,
                 cachedAt: Date.now(),
               };
+        setMem(key, nextEntry);
         if (cache) {
           const writeCache = async () => {
             try {
@@ -182,6 +204,7 @@ export function createIsolatedSiteCache(options) {
     if (cached) {
       const ageMs = now - cached.cachedAt;
       if (ageMs < freshMs) {
+        setMem(key, cached);
         return maybeClone(cached.data);
       }
       if (ageMs <= swrWindowMs && ctx?.waitUntil) {
