@@ -18,6 +18,7 @@ import {
   buildEarlyHintsLink,
   buildOrganizationJsonLd,
   buildProductJsonLd,
+  buildSitemapIndexXml,
   buildSitemapXml,
   clear,
   createIsolatedSiteCache,
@@ -1372,4 +1373,70 @@ test("multi-domain canonical redirects and host-based market selection", async (
     market: markets[1],
     country: "SE",
   });
+});
+
+test("createIsolatedSiteCache serves warm hits from L1 memory without touching caches.default", async () => {
+  let matchCalls = 0;
+  let fetchCalls = 0;
+  /** @type {Map<string, Response>} */
+  const backing = new Map();
+  const fakeCache = /** @type {Cache} */ (/** @type {unknown} */ ({
+    async match(req) {
+      matchCalls++;
+      const hit = backing.get(req.url);
+      return hit ? hit.clone() : undefined;
+    },
+    async put(req, res) {
+      backing.set(req.url, res.clone());
+    },
+  }));
+
+  const cache = createIsolatedSiteCache({
+    origin: "https://shop.no",
+    apiBaseUrl: "https://app.reai.no",
+    credential: "cred-mem",
+    cache: fakeCache,
+    freshSeconds: 60,
+  });
+
+  const r1 = await cache.getOrFetch("catalog", async () => {
+    fetchCalls++;
+    return { status: 200, data: { items: [1, 2, 3] }, etag: '"v1"' };
+  });
+  const r2 = await cache.getOrFetch("catalog", async () => {
+    fetchCalls++;
+    return { status: 200, data: { items: [9] }, etag: '"v2"' };
+  });
+
+  assert.deepEqual(r1, { items: [1, 2, 3] });
+  assert.deepEqual(r2, { items: [1, 2, 3] });
+  assert.equal(fetchCalls, 1);
+  assert.equal(matchCalls, 1, "second warm read should hit L1 memory cache without caches.default.match");
+});
+
+test("buildSitemapXml supports hreflang alternates and buildSitemapIndexXml builds standards-compliant sitemap indexes", () => {
+  const localized = buildSitemapXml([
+    {
+      loc: "https://shop.example/no/",
+      lastmod: "2027-01-02",
+      alternates: [
+        { hreflang: "x-default", href: "https://shop.example/" },
+        { hreflang: "nb-NO", href: "https://shop.example/no/" },
+        { hreflang: "sv-SE", href: "http://insecure.example/se/" },
+      ],
+    },
+  ]);
+  assert.match(localized, /xmlns:xhtml="http:\/\/www\.w3\.org\/1999\/xhtml"/);
+  assert.match(localized, /<xhtml:link rel="alternate" hreflang="nb-NO" href="https:\/\/shop\.example\/no\/"\/>/);
+  assert.ok(!localized.includes("insecure.example"));
+
+  const index = buildSitemapIndexXml([
+    { loc: "https://shop.example/sitemap-no.xml", lastmod: "2027-01-02" },
+    "https://shop.example/sitemap-se.xml",
+    "http://insecure.example/sitemap.xml",
+  ]);
+  assert.match(index, /<sitemapindex xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9">/);
+  assert.match(index, /<sitemap><loc>https:\/\/shop\.example\/sitemap-no\.xml<\/loc><lastmod>2027-01-02<\/lastmod><\/sitemap>/);
+  assert.match(index, /<sitemap><loc>https:\/\/shop\.example\/sitemap-se\.xml<\/loc><\/sitemap>/);
+  assert.ok(!index.includes("insecure.example"));
 });

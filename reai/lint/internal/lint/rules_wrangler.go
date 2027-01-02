@@ -608,5 +608,48 @@ func wranglerRules() []Rule {
 				return out
 			},
 		},
+		{
+			ID:          "wrangler/selective-run-worker-first",
+			Severity:    SeverityWarn,
+			Description: "Avoid assets.run_worker_first: true when public static media/fonts can bypass the Worker directly",
+			RunRepo: func(hub *HubContext, repo *RepoContext) []Finding {
+				var out []Finding
+				for _, w := range repo.Wranglers {
+					if w.ParseErr != nil || w.IsTemplate || w.IsLegacy || w.IsAlias || w.Assets == nil {
+						continue
+					}
+					if w.Assets.RunWorkerFirst == nil || !*w.Assets.RunWorkerFirst {
+						continue
+					}
+					rawLower := strings.ToLower(w.Raw)
+					if strings.Contains(rawLower, "auth-gated") || strings.Contains(rawLower, "run-worker-first: intentional") {
+						continue
+					}
+					assetsDir := strings.TrimSpace(w.Assets.Directory)
+					if assetsDir == "" {
+						continue
+					}
+					base := filepath.Join(filepath.Dir(w.AbsPath), filepath.FromSlash(assetsDir))
+					var found []string
+					for _, sub := range []string{"images", "fonts", "assets"} {
+						if entries, err := os.ReadDir(filepath.Join(base, sub)); err == nil && len(entries) > 0 {
+							found = append(found, "/"+sub+"/*")
+						}
+					}
+					if len(found) == 0 {
+						continue
+					}
+					out = append(out, Finding{
+						Rule:     "wrangler/selective-run-worker-first",
+						Severity: SeverityWarn,
+						Repo:     repo.Name,
+						File:     w.RelPath,
+						Message:  fmt.Sprintf("assets.run_worker_first is true, so static files under %s invoke the Worker on every request", strings.Join(found, ", ")),
+						Hint:     `use selective paths like ["/*", "!/images/*", "!/fonts/*", "!/assets/*"] with public/_headers so static media bypasses Worker CPU and request quotas (or add a "// auth-gated" comment if static assets require Worker auth)`,
+					})
+				}
+				return out
+			},
+		},
 	}
 }
